@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { usePitchPilotOwner } from "../../lib/pitchPilotOwner";
 import { 
   PlaySquare, 
   Search, 
@@ -77,6 +78,7 @@ interface Business {
 export default function Autopilot() {
   const { toast } = useToast();
   const navigate = useNavigate();
+  const isPitchOwner = usePitchPilotOwner();
 
   // Search States
   const [searchParams] = useSearchParams();
@@ -85,6 +87,7 @@ export default function Autopilot() {
   const autoStart = searchParams.get("auto") === "true";
 
   const [query, setQuery] = useState(initialQuery);
+  const [pitchSearch, setPitchSearch] = useState({ query: initialQuery, location: initialLocation });
   const [location, setLocation] = useState(initialLocation);
   const [isScanning, setIsScanning] = useState(false);
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -206,6 +209,7 @@ export default function Autopilot() {
   const handleScan = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!query.trim()) return;
+    setPitchSearch({ query, location });
 
     setIsScanning(true);
     setBusinesses([]);
@@ -852,6 +856,13 @@ export default function Autopilot() {
                     )}
                   </div>
 
+                  {isPitchOwner && <button type="button"
+                    onClick={() => navigate(`/admin/vision-pitch?${new URLSearchParams({
+                      prospectQuery: pitchSearch.query, prospectCity: pitchSearch.location, prospectPlace: biz.id,
+                    })}`)}
+                    className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-[#78c8ff]/40 px-3 text-sm font-bold text-[#78c8ff]">
+                    <FileText size={15} /> Build Vision Pitch
+                  </button>}
                   {/* Add to CRM Button */}
                   <button
                     onClick={() => handleAddToCRM(biz)}

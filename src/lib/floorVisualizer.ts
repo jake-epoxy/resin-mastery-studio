@@ -1,0 +1,53 @@
+import { supabase } from "./supabase";
+
+export const COATING_STYLES = [
+  { id: 'marble-epoxy', name: 'Marble Epoxy', description: 'Realistic marble veining with deep gloss', colors: ['Pearl White w/ Grey Veins', 'All Black w/ White Veins', 'Carrara White w/ Gold Veins', 'Dark Gray w/ Silver Veins', 'Cream w/ Brown Veins'] },
+  { id: 'metallic-epoxy', name: 'Metallic Epoxy', description: 'High-gloss swirling metallic finish', colors: ['Charcoal & Silver', 'Copper & Bronze', 'Pearl White', 'Ocean Blue', 'Champagne Gold'] },
+  { id: 'flake-epoxy', name: 'Flake Epoxy', description: 'Vinyl flake broadcast with clear topcoat', colors: ['Multi-Color Granite', 'Saddle Tan', 'Midnight Black', 'Domino', 'Earth Tone'] },
+  { id: 'solid-epoxy', name: 'Solid Color Epoxy', description: 'Mirror-smooth single color finish', colors: ['Medium Gray', 'Beige', 'Light Gray', 'Black', 'White'] },
+  { id: 'quartz-epoxy', name: 'Quartz Broadcast', description: 'Natural quartz aggregate in clear resin', colors: ['Tan & Brown', 'Gray Blend', 'Sahara', 'Mojave', 'Alpine'] },
+  { id: 'polished-concrete', name: 'Polished Concrete', description: 'Ground & polished exposed aggregate', colors: ['Natural Gray', 'Salt & Pepper', 'Cream', 'Dark Charcoal', 'Warm Concrete'] },
+];
+
+export function prepareFloorPhoto(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1024;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Image preparation is unavailable in this browser.");
+        context.drawImage(image, 0, 0, 1024, 1024);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      } catch (error) {
+        reject(error);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Couldn't read that image. Try a JPG, PNG or WebP."));
+    };
+    image.src = url;
+  });
+}
+
+export async function generateFloorVisualization(imageBase64: string, coatingStyle: string, colorDescription: string) {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("Sign in again to render a mockup.");
+  headers.Authorization = `Bearer ${session.access_token}`;
+  const response = await fetch("/api/vision-pitch", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ action: "render", imageBase64, coatingStyle, colorDescription }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || typeof data?.image !== "string" || !/^data:image\/(?:png|jpeg|webp);base64,/.test(data.image)) {
+    throw new Error(typeof data?.error === "string" ? data.error : "Could not generate the floor mockup.");
+  }
+  return data.image as string;
+}

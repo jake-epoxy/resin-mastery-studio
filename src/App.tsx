@@ -31,6 +31,7 @@ const MasterControl = lazy(() => import("./pages/admin/MasterControl"));
 const LeadCenter = lazy(() => import("./pages/admin/LeadCenter"));
 const Visualizer = lazy(() => import("./pages/admin/Visualizer"));
 const Autopilot = lazy(() => import("./pages/admin/Autopilot"));
+const VisionPitchPilot = lazy(() => import("./pages/admin/VisionPitchPilot"));
 const OperationsHub = lazy(() => import("./pages/admin/OperationsHub"));
 const WorkforceHub = lazy(() => import("./pages/admin/WorkforceHub"));
 const Billing = lazy(() => import("./pages/admin/Billing"));
@@ -88,6 +89,7 @@ const App = () => (
             <Route path="clone" element={<CloneOS />} />
             <Route path="visualizer" element={<Visualizer />} />
             <Route path="autopilot" element={<Autopilot />} />
+            <Route path="vision-pitch" element={<VisionPitchPilot />} />
             <Route path="billing" element={<Billing />} />
             <Route path="finances" element={<AdminBanking />} />
             <Route path="settings" element={<SettingsPage />} />
