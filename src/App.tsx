@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import { lazy, Suspense } from "react";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -31,7 +31,6 @@ const MasterControl = lazy(() => import("./pages/admin/MasterControl"));
 const LeadCenter = lazy(() => import("./pages/admin/LeadCenter"));
 const Visualizer = lazy(() => import("./pages/admin/Visualizer"));
 const Autopilot = lazy(() => import("./pages/admin/Autopilot"));
-const VisionPitchPilot = lazy(() => import("./pages/admin/VisionPitchPilot"));
 const OperationsHub = lazy(() => import("./pages/admin/OperationsHub"));
 const WorkforceHub = lazy(() => import("./pages/admin/WorkforceHub"));
 const Billing = lazy(() => import("./pages/admin/Billing"));
@@ -45,6 +44,16 @@ const MobileSchedule = lazy(() => import("./pages/field/MobileSchedule"));
 const AssistantFAB = lazy(() => import("./components/AssistantFAB"));
 
 const queryClient = new QueryClient();
+
+function LegacyVisionPitch() {
+  const [params] = useSearchParams();
+  const search = new URLSearchParams();
+  const query = params.get("prospectQuery");
+  const city = params.get("prospectCity");
+  if (query) search.set("query", query.slice(0, 160));
+  if (city) search.set("location", city.slice(0, 100));
+  return <Navigate to={{ pathname: "/admin/autopilot", search: search.toString() }} replace />;
+}
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -89,7 +98,7 @@ const App = () => (
             <Route path="clone" element={<CloneOS />} />
             <Route path="visualizer" element={<Visualizer />} />
             <Route path="autopilot" element={<Autopilot />} />
-            <Route path="vision-pitch" element={<VisionPitchPilot />} />
+            <Route path="vision-pitch" element={<LegacyVisionPitch />} />
             <Route path="billing" element={<Billing />} />
             <Route path="finances" element={<AdminBanking />} />
             <Route path="settings" element={<SettingsPage />} />

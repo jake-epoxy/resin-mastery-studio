@@ -47,7 +47,11 @@ export async function generateFloorVisualization(imageBase64: string, coatingSty
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || typeof data?.image !== "string" || !/^data:image\/(?:png|jpeg|webp);base64,/.test(data.image)) {
-    throw new Error(typeof data?.error === "string" ? data.error : "Could not generate the floor mockup.");
+    const message = typeof data?.error === "string" ? data.error : "";
+    if (/no credits remaining|credit_balance_exhausted/i.test(message)) {
+      throw new Error("The OpenAI API is out of credits. You can still attach an existing mockup.");
+    }
+    throw new Error(message || "Could not generate the floor mockup.");
   }
   return data.image as string;
 }

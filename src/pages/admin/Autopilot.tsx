@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { usePitchPilotOwner } from "../../lib/pitchPilotOwner";
 import { 
@@ -28,6 +28,10 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import CalendarManager from "./CalendarManager";
 import { supabase } from "@/lib/supabase";
+import type { ProspectorPitchTarget } from "../../components/admin/ProspectorPitch";
+
+const ProspectorPitch = lazy(() => import("../../components/admin/ProspectorPitch"));
+const comparableName = (value: string) => value.trim().toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 // Recommended keywords for quick searching
 const RECOMMENDED_BADGES = [
@@ -87,7 +91,7 @@ export default function Autopilot() {
   const autoStart = searchParams.get("auto") === "true";
 
   const [query, setQuery] = useState(initialQuery);
-  const [pitchSearch, setPitchSearch] = useState({ query: initialQuery, location: initialLocation });
+  const [pitchQuery, setPitchQuery] = useState(initialQuery);
   const [location, setLocation] = useState(initialLocation);
   const [isScanning, setIsScanning] = useState(false);
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -109,6 +113,37 @@ export default function Autopilot() {
   const [isActivating, setIsActivating] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [pitchTarget, setPitchTarget] = useState<ProspectorPitchTarget | null>(null);
+  const [pitchOpen, setPitchOpen] = useState(false);
+  const [pitchEdited, setPitchEdited] = useState(false);
+  const pitchOpener = useRef<HTMLButtonElement | null>(null);
+
+  function openPitch(next: ProspectorPitchTarget, opener: HTMLButtonElement) {
+    if (!isPitchOwner) return;
+    if (pitchTarget?.id !== next.id) {
+      if (pitchEdited && !window.confirm("Replace your current pitch draft? Its edits will be lost.")) return;
+      setPitchTarget(next);
+      setPitchEdited(false);
+    }
+    pitchOpener.current = opener;
+    setPitchOpen(true);
+  }
+
+  function openListingPitch(business: Business, opener: HTMLButtonElement) {
+    const name = business.displayName?.text || "";
+    const typed = comparableName(pitchQuery);
+    openPitch({
+      id: business.id,
+      initialName: typed && typed === comparableName(name) ? pitchQuery.trim().slice(0, 120) : "",
+      listingName: name,
+      listingAddress: business.formattedAddress,
+    }, opener);
+  }
+
+  function backToResults() {
+    setPitchOpen(false);
+    requestAnimationFrame(() => pitchOpener.current?.focus());
+  }
 
   useEffect(() => {
     async function loadProfile() {
@@ -209,7 +244,7 @@ export default function Autopilot() {
   const handleScan = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!query.trim()) return;
-    setPitchSearch({ query, location });
+    setPitchQuery(query);
 
     setIsScanning(true);
     setBusinesses([]);
@@ -459,7 +494,13 @@ export default function Autopilot() {
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto font-inter">
-
+      {isPitchOwner && pitchTarget && <div hidden={!pitchOpen}>
+        <Suspense fallback={<p role="status" className="p-4 text-white/70">Opening pitch...</p>}>
+          <ProspectorPitch key={pitchTarget.id} target={pitchTarget} active={pitchOpen} onBack={backToResults}
+            onEdit={() => setPitchEdited(true)} />
+        </Suspense>
+      </div>}
+      <div hidden={Boolean(isPitchOwner && pitchOpen)}>
       {/* ═══ PAYWALL ═══ */}
       {!prospectorActive && (
         <div className="min-h-[80vh] flex items-center justify-center">
@@ -704,6 +745,16 @@ export default function Autopilot() {
             )}
           </button>
         </form>
+        {isPitchOwner && <div className="mt-4 flex flex-wrap justify-end gap-3">
+          {pitchTarget && <button type="button" onClick={event => openPitch(pitchTarget, event.currentTarget)}
+            className="inline-flex min-h-10 items-center gap-2 rounded-md border border-white/20 px-3 text-sm font-semibold text-white">
+            <FileText size={15} /> Resume draft
+          </button>}
+          <button type="button" onClick={event => openPitch({ id: "manual", initialName: "" }, event.currentTarget)}
+            className="inline-flex min-h-10 items-center gap-2 rounded-md border border-white/15 px-3 text-sm font-semibold text-white/75">
+            <FileText size={15} /> Pitch without a listing
+          </button>
+        </div>}
       </div>
 
       {/* Grid List of Businesses */}
@@ -857,11 +908,9 @@ export default function Autopilot() {
                   </div>
 
                   {isPitchOwner && <button type="button"
-                    onClick={() => navigate(`/admin/vision-pitch?${new URLSearchParams({
-                      prospectQuery: pitchSearch.query, prospectCity: pitchSearch.location, prospectPlace: biz.id,
-                    })}`)}
-                    className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-[#78c8ff]/40 px-3 text-sm font-bold text-[#78c8ff]">
-                    <FileText size={15} /> Build Vision Pitch
+                    onClick={event => openListingPitch(biz, event.currentTarget)}
+                    className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-[#78c8ff] px-3 text-sm font-bold text-[#081217] hover:bg-[#a8dcff]">
+                    <FileText size={15} /> {pitchTarget?.id === biz.id ? "Resume Vision Pitch" : "Build Vision Pitch"}
                   </button>}
                   {/* Add to CRM Button */}
                   <button
@@ -1101,6 +1150,7 @@ export default function Autopilot() {
       )}
       </>
       )}
+      </div>
     </div>
   );
 }
