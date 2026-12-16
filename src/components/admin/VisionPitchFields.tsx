@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { ImagePlus, Plus, Sparkles, X } from "lucide-react";
-import { COATING_STYLES, generateFloorVisualization, prepareFloorPhoto } from "../../lib/floorVisualizer";
+import { Camera, Check, ImagePlus, Layers3, Plus, Sparkles, X } from "lucide-react";
 import { emptyPitchOption, type PitchOption, type VisionPitchDetails } from "../../lib/visionPitch";
+import PitchMockupDialog from "./PitchMockupDialog";
 
-const inputStyle = "w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-[#78c8ff]";
-const fieldStyle = "grid min-w-0 gap-2 text-sm font-semibold text-white/80";
+const inputStyle = "w-full min-w-0 rounded-md border border-white/15 bg-[#0c1110] px-3 py-2.5 text-sm font-medium text-white placeholder:text-[#83938e] focus:border-[#a6dbc6] focus:outline-none focus:ring-1 focus:ring-[#a6dbc6]";
+const fieldStyle = "grid min-w-0 content-start gap-2 text-xs font-semibold text-[#ccd7d3]";
+const sectionStyle = "min-w-0 border-b border-white/10 py-6 sm:px-6";
 
-function PhotoField({ label, value, busy, onUpload, onRemove }: {
+function PhotoActions({ label, value, busy, onUpload, onRemove }: {
   label: string;
   value: string;
   busy: boolean;
@@ -14,11 +15,12 @@ function PhotoField({ label, value, busy, onUpload, onRemove }: {
   onRemove: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {value && <img src={value} alt={label} className="h-14 w-20 rounded bg-white/5 object-cover" />}
-      <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-white/15 px-3 py-2 text-xs text-white/80 focus-within:ring-2 focus-within:ring-[#78c8ff]">
-        <ImagePlus size={16} /> {busy ? "Uploading..." : value ? `Replace ${label.toLowerCase()}` : label}
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <label className="inline-flex min-h-10 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-white/15 px-3 py-2 text-xs font-semibold text-white/85 transition-colors hover:bg-white/5 focus-within:ring-2 focus-within:ring-[#78c8ff]">
+        <ImagePlus size={16} className="shrink-0" />
+        <span>{value ? "Replace photo" : label}</span>
         <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy}
+          aria-label={value ? `Replace ${label.toLowerCase()}` : label}
           onChange={event => {
             const file = event.currentTarget.files?.[0];
             if (file) onUpload(file);
@@ -27,45 +29,14 @@ function PhotoField({ label, value, busy, onUpload, onRemove }: {
       </label>
       {value && <button type="button" disabled={busy} onClick={onRemove}
         title={`Remove ${label.toLowerCase()}`} aria-label={`Remove ${label.toLowerCase()}`}
-        className="rounded-md p-2 text-white/70 hover:bg-white/10"><X size={16} /></button>}
-    </div>
-  );
-}
-
-function MockupControls({ number, busy, onRender }: {
-  number: number;
-  busy: boolean;
-  onRender: (style: typeof COATING_STYLES[number], color: string) => void;
-}) {
-  const [style, setStyle] = useState(COATING_STYLES[0]);
-  const [color, setColor] = useState(style.colors[0]);
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <label className={fieldStyle}>Option {number} finish
-        <select className={inputStyle} value={style.id} disabled={busy} onChange={event => {
-          const selected = COATING_STYLES.find(item => item.id === event.target.value);
-          if (selected) {
-            setStyle(selected);
-            setColor(selected.colors[0]);
-          }
-        }}>
-          {COATING_STYLES.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </label>
-      <label className={fieldStyle}>Option {number} color
-        <select className={inputStyle} value={color} disabled={busy} onChange={event => setColor(event.target.value)}>
-          {style.colors.map(item => <option key={item}>{item}</option>)}
-        </select>
-      </label>
-      <button type="button" onClick={() => onRender(style, color)} disabled={busy}
-        className="inline-flex min-h-10 w-fit items-center gap-2 rounded-md border border-[#78c8ff]/40 px-3 text-xs font-semibold text-[#78c8ff] disabled:opacity-50">
-        <Sparkles size={15} /> Generate option {number} mockup
-      </button>
+        className="rounded-md p-2.5 text-white/70 hover:bg-white/10"><X size={16} /></button>}
     </div>
   );
 }
 
 interface VisionPitchFieldsProps {
+  business: string;
+  setBusiness: (name: string) => void;
   details: VisionPitchDetails;
   setDetails: React.Dispatch<React.SetStateAction<VisionPitchDetails>>;
   upload: (file: File) => Promise<string | null>;
@@ -73,143 +44,168 @@ interface VisionPitchFieldsProps {
   sampleMode?: boolean;
 }
 
-export default function VisionPitchFields({ details, setDetails, upload, onBusyChange, sampleMode = false }: VisionPitchFieldsProps) {
-  const [uploading, setUploading] = useState<string | null>(null);
-  const [rendering, setRendering] = useState<number | null>(null);
+export default function VisionPitchFields({ business, setBusiness, details, setDetails, upload, onBusyChange, sampleMode = false }: VisionPitchFieldsProps) {
+  const [uploading, setUploading] = useState(false);
+  const [mockup, setMockup] = useState<{ index: number; opener: HTMLButtonElement } | null>(null);
   const [source, setSource] = useState<{ file: File; url: string } | null>(null);
   const [photoPermission, setPhotoPermission] = useState(false);
   const [error, setError] = useState("");
-  const busy = uploading !== null || rendering !== null;
-  const hasSource = !!source && source.url === details.existingImageUrl;
+  const busy = uploading || mockup !== null;
+  const activeOption = mockup ? details.options[mockup.index] : undefined;
+  const sourceFile = source?.url === details.existingImageUrl ? source?.file : undefined;
   const patch = (values: Partial<VisionPitchDetails>) => setDetails(old => ({ ...old, ...values }));
   const optionPatch = (index: number, values: Partial<PitchOption>) =>
     setDetails(old => ({ ...old, options: old.options.map((option, i) => i === index ? { ...option, ...values } : option) }));
 
-  async function uploadPhoto(file: File, key: string, setUrl: (url: string) => void) {
-    if (busy) return;
-    setError("");
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-      setError('Choose a JPG, PNG or WebP image under 10 MB.');
-      return;
+  async function saveImage(file: File) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024) {
+      throw new Error("Choose a JPG, PNG or WebP image under 10 MB.");
     }
-    setUploading(key);
-    onBusyChange(true);
-    try {
-      const url = await upload(file);
-      if (!url) throw new Error('Could not upload the photo. Try again.');
-      setUrl(url);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not upload the photo.');
-    } finally {
-      setUploading(null);
-      onBusyChange(false);
-    }
+    const url = await upload(file);
+    if (!url) throw new Error("Could not save the photo. Try again.");
+    return url;
   }
 
-  async function renderOption(index: number, style: typeof COATING_STYLES[number], color: string) {
-    if (!source || !hasSource || !photoPermission || busy || sampleMode) return;
+  async function saveOriginal(file: File) {
+    const url = await saveImage(file);
+    setPhotoPermission(false);
+    setSource({ file, url });
+    patch({ existingImageUrl: url });
+  }
+
+  async function uploadPhoto(action: () => Promise<void>) {
+    if (busy) return;
     setError("");
-    setRendering(index);
+    setUploading(true);
     onBusyChange(true);
     try {
-      const photo = await prepareFloorPhoto(source.file);
-      const image = await generateFloorVisualization(photo.split(",")[1], style.id, color);
-      const [header, data] = image.split(",", 2);
-      const type = header.slice(5, -7);
-      const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0));
-      if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error("The render could not be saved. Try again.");
-      const url = await upload(new File([bytes], `option-${index + 1}.${type.split("/")[1]}`, { type }));
-      if (!url) throw new Error("The mockup was generated but could not be saved. Try again.");
-      setDetails(old => ({ ...old, options: old.options.map((option, i) => i === index ?
-        { ...option, imageUrl: url, title: option.title.trim() ? option.title : style.name } : option) }));
+      await action();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Could not generate the mockup.");
+      setError(error instanceof Error ? error.message : "Could not save the photo.");
     } finally {
-      setRendering(null);
+      setUploading(false);
       onBusyChange(false);
     }
   }
 
   return (
-    <div className="mb-6 grid gap-6 border-t border-white/10 pt-5">
-      <fieldset className="grid gap-4">
-        <legend className="mb-3 text-base font-bold text-white">Existing space</legend>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className={fieldStyle}>Facility or project area
-            <input value={details.area} onChange={e => patch({ area: e.target.value })}
-              maxLength={120} placeholder="Entrance, offices and production rooms" className={inputStyle} />
-          </label>
-          <label className={fieldStyle}>Total square footage
-            <input value={details.squareFeet} onChange={e => patch({ squareFeet: e.target.value.replace(/\D/g, '') })}
-              inputMode="numeric" maxLength={9} placeholder="Optional" className={inputStyle} />
-          </label>
+    <div className="mb-6">
+      <section aria-labelledby="pitch-space" className={sectionStyle}>
+        <h2 id="pitch-space" className="mb-4 flex items-center gap-3 text-lg font-bold text-white">
+          <span className="font-mono text-xs text-[#a6dbc6]" aria-hidden="true">01</span> Existing space
+        </h2>
+        <div className="grid min-w-0 gap-5 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] sm:items-start sm:gap-6">
+          <div className="grid min-w-0 gap-4">
+            <label className={fieldStyle}>Business name for your pitch
+              <input value={business} onChange={event => setBusiness(event.target.value)} required
+                maxLength={120} className={inputStyle} />
+            </label>
+            <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <label className={fieldStyle}>Facility or project area
+                <input value={details.area} onChange={e => patch({ area: e.target.value })}
+                  maxLength={120} placeholder="Lobby and entrance" className={inputStyle} />
+              </label>
+              <label className={fieldStyle}>Total square footage
+                <input value={details.squareFeet} onChange={e => patch({ squareFeet: e.target.value.replace(/\D/g, '') })}
+                  inputMode="numeric" maxLength={9} placeholder="Optional" className={inputStyle} />
+              </label>
+            </div>
+            <label className={fieldStyle}>Current condition and facility use
+              <textarea value={details.condition} onChange={e => patch({ condition: e.target.value })}
+                maxLength={1500} rows={2} placeholder="Worn coating in a high-traffic hallway"
+                className={inputStyle} />
+            </label>
+          </div>
+          <div className="min-w-0">
+            <figure className="relative mb-3 grid aspect-video place-items-center overflow-hidden rounded-lg border border-white/15 bg-[#161e1c]">
+              {details.existingImageUrl ? <img src={details.existingImageUrl} alt="Existing floor photo" className="absolute inset-0 size-full object-contain" />
+                : <Camera size={36} strokeWidth={1.25} aria-hidden="true" className="text-[#92b1a5]" />}
+              <figcaption className="absolute bottom-2 left-2 right-2 w-fit max-w-[calc(100%-1rem)] break-words rounded bg-[#0b100f]/90 px-2 py-1 text-xs font-semibold text-white/90">Original floor</figcaption>
+            </figure>
+            <PhotoActions label="Upload existing floor photo" value={details.existingImageUrl} busy={busy}
+              onUpload={file => void uploadPhoto(() => saveOriginal(file))}
+              onRemove={() => {
+                setPhotoPermission(false);
+                setSource(null);
+                patch({ existingImageUrl: "" });
+              }} />
+          </div>
         </div>
-        <label className={fieldStyle}>Current condition and facility use
-          <textarea value={details.condition} onChange={e => patch({ condition: e.target.value })}
-            maxLength={1500} rows={3} placeholder="Worn coating in the hallway; daily cart traffic in the work rooms."
-            className={inputStyle} />
-        </label>
-        <PhotoField label="Upload existing floor photo" value={details.existingImageUrl} busy={busy}
-          onUpload={file => void uploadPhoto(file, 'existing', url => {
-            setPhotoPermission(false);
-            setSource({ file, url });
-            patch({ existingImageUrl: url });
-          })}
-          onRemove={() => {
-            setPhotoPermission(false);
-            setSource(null);
-            patch({ existingImageUrl: "" });
-          }} />
-        {hasSource && !sampleMode && <label className="flex items-start gap-2 text-sm text-white/80">
-          <input type="checkbox" checked={photoPermission} disabled={busy} onChange={event => setPhotoPermission(event.target.checked)} className="mt-1 accent-[#78c8ff]" />
-          I have permission to use this photo for AI mockups and in the pitch.
-        </label>}
         {sampleMode && <p className="text-xs text-white/65">AI rendering is off in the local demo.</p>}
-      </fieldset>
+      </section>
 
-      <section className="border-t border-white/10 pt-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-bold text-white">Scope options</h3>
+      <section aria-labelledby="pitch-options" className={sectionStyle}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="pitch-options" className="flex items-center gap-3 text-lg font-bold text-white">
+            <span className="font-mono text-xs text-[#a6dbc6]" aria-hidden="true">02</span> Scope options
+          </h2>
           <button type="button" disabled={details.options.length >= 4 || busy}
             onClick={() => setDetails(old => ({ ...old, options: [...old.options, emptyPitchOption()] }))}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#78c8ff]/30 px-3 py-2 text-xs font-semibold text-[#78c8ff] disabled:opacity-40">
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-white/20 px-3 text-xs font-semibold text-white/90 transition-colors hover:bg-white/5 disabled:opacity-40">
             <Plus size={16} /> Add option
           </button>
         </div>
+        {details.options.length === 0 && <p className="border-y border-dashed border-white/15 py-5 text-sm text-white/65">No scope options yet.</p>}
+        <div className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))] items-stretch gap-4">
         {details.options.map((option, index) => (
-          <div key={index} className="mt-4 grid gap-3 border-t border-white/10 pt-4">
-            <div className="flex items-center justify-between text-xs font-semibold uppercase text-white/55">
-              Option {index + 1}
-              <button type="button" disabled={busy}
-                onClick={() => setDetails(old => ({ ...old, options: old.options.filter((_, i) => index !== i) }))}
-                className="rounded-md p-1.5 hover:bg-white/10" title={`Remove option ${index + 1}`} aria-label={`Remove option ${index + 1}`}>
-                <X size={16} />
-              </button>
+          <article key={index} aria-label={`Scope option ${index + 1}`} className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-white/15 bg-[#151c1a]">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 sm:px-4">
+              <h3 className="text-xs font-semibold uppercase text-white/85">Option <span className="font-mono text-[#a6dbc6]">{String(index + 1).padStart(2, "0")}</span></h3>
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {!sampleMode && <button type="button" disabled={busy} aria-haspopup="dialog"
+                  aria-label={`Create mockup for option ${index + 1}`}
+                  onClick={event => { setError(""); setMockup({ index, opener: event.currentTarget }); }}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#abdcfa] px-3 text-xs font-bold text-[#10202b] transition-colors hover:bg-[#caeaff] disabled:opacity-50">
+                  <Sparkles size={15} className="shrink-0" /> Create mockup
+                </button>}
+                <button type="button" disabled={busy}
+                  onClick={() => setDetails(old => ({ ...old, options: old.options.filter((_, i) => index !== i) }))}
+                  className="rounded-md p-2 text-[#a8b8b8] transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50" title={`Remove option ${index + 1}`} aria-label={`Remove option ${index + 1}`}>
+                  <X size={16} />
+                </button>
+              </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="relative grid aspect-video min-w-0 place-items-center overflow-hidden border-y border-white/10 bg-[#0d1211]">
+              {option.imageUrl ? <>
+                <img src={option.imageUrl} alt={`Option ${index + 1} floor mockup`} className="absolute inset-0 size-full object-contain" />
+                <span className="absolute bottom-2 left-2 inline-flex items-center gap-1.5 rounded bg-[#0b100f]/95 px-2 py-1 text-xs font-semibold text-[#c8f1de]"><Check size={13} /> Attached</span>
+              </>
+                : <div className="grid justify-items-center gap-2 p-3 text-center text-xs font-medium text-[#a8b8b8]">
+                  <Layers3 size={33} strokeWidth={1.25} className="text-[#91b1a5]" aria-hidden="true" />
+                  No mockup attached
+                </div>}
+            </div>
+            <div className="border-b border-white/10 px-3.5 py-2 sm:px-4">
+              <PhotoActions label={`Upload option ${index + 1} concept`} value={option.imageUrl} busy={busy}
+                onUpload={file => void uploadPhoto(async () => optionPatch(index, { imageUrl: await saveImage(file) }))}
+                onRemove={() => optionPatch(index, { imageUrl: "" })} />
+            </div>
+            <div className="grid min-w-0 grow content-start gap-4 p-3.5 sm:p-4">
+              <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               <label className={fieldStyle}>Option name
                 <input value={option.title} onChange={e => optionPatch(index, { title: e.target.value })}
                   maxLength={90} placeholder={index === 0 ? "Priority areas" : "Expanded scope"} className={inputStyle} />
               </label>
               <label className={fieldStyle}>Budget (optional)
                 <input value={option.budget} onChange={e => optionPatch(index, { budget: e.target.value })}
-                  maxLength={60} placeholder="$___ or price to be confirmed" className={inputStyle} />
+                  maxLength={60} placeholder="e.g. $4,500" className={`${inputStyle} tabular-nums`} />
+              </label>
+              </div>
+              <label className={fieldStyle}>Included areas, system and finish
+                <textarea value={option.scope} onChange={e => optionPatch(index, { scope: e.target.value })}
+                  maxLength={1300} rows={3} className={inputStyle} />
               </label>
             </div>
-            <label className={fieldStyle}>Included areas, system and finish
-              <textarea value={option.scope} onChange={e => optionPatch(index, { scope: e.target.value })}
-                maxLength={1300} rows={3} className={inputStyle} />
-            </label>
-            {hasSource && photoPermission && !sampleMode && <MockupControls number={index + 1} busy={busy} onRender={(style, color) => void renderOption(index, style, color)} />}
-            {rendering === index && <p role="status" className="text-sm text-[#78c8ff]">Generating option {index + 1} mockup...</p>}
-            <PhotoField label={`Upload option ${index + 1} concept`} value={option.imageUrl} busy={busy}
-              onUpload={file => void uploadPhoto(file, String(index), url => optionPatch(index, { imageUrl: url }))}
-              onRemove={() => optionPatch(index, { imageUrl: "" })} />
-          </div>
+          </article>
         ))}
+        </div>
       </section>
 
-      <section className="grid gap-4 border-t border-white/10 pt-5">
+      <section aria-labelledby="pitch-next" className={sectionStyle}>
+        <h2 id="pitch-next" className="mb-4 flex items-center gap-3 text-lg font-bold text-white">
+          <span className="font-mono text-xs text-[#a6dbc6]" aria-hidden="true">03</span> Next steps
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2">
         <label className={fieldStyle}>Site checks and downtime
           <textarea value={details.siteNotes} onChange={e => patch({ siteNotes: e.target.value })}
             maxLength={1500} rows={3} placeholder="Confirm slab condition and moisture; agree on a work window around production."
@@ -217,10 +213,17 @@ export default function VisionPitchFields({ details, setDetails, upload, onBusyC
         </label>
         <label className={fieldStyle}>Next step for the client
           <textarea value={details.nextStep} onChange={e => patch({ nextStep: e.target.value })}
-            maxLength={800} rows={2} placeholder="Select a scope option and schedule a walkthrough." className={inputStyle} />
+            maxLength={800} rows={3} placeholder="Select a scope option and schedule a walkthrough." className={inputStyle} />
         </label>
+        </div>
       </section>
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      {mockup && activeOption && <PitchMockupDialog optionNumber={mockup.index + 1} optionTitle={activeOption.title}
+        beforeUrl={details.existingImageUrl} attachedUrl={activeOption.imageUrl}
+        sourceFile={sourceFile} photoPermission={Boolean(sourceFile && photoPermission)}
+        onPermissionChange={setPhotoPermission} onSourceUpload={saveOriginal}
+        onAttach={async file => optionPatch(mockup.index, { imageUrl: await saveImage(file) })}
+        onBusyChange={onBusyChange} onClose={() => setMockup(null)} opener={mockup.opener} />}
     </div>
   );
 }

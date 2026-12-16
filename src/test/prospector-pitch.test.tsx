@@ -79,7 +79,7 @@ it("builds and previews two priced renders without leaving Prospector, then resu
   renderProspector();
   await findBranches();
   fireEvent.click(screen.getAllByRole("button", { name: "Build Vision Pitch" })[0]);
-  const pitch = await screen.findByRole("region", { name: "Vision Pitch" });
+  const pitch = await screen.findByRole("region", { name: "Vision Pitch" }, { timeout: 3000 });
   expect(screen.getByLabelText("Current route")).toHaveTextContent("/admin/autopilot");
   expect(within(pitch).getByText("4230 Alameda Ave")).toBeVisible();
   expect(within(pitch).getByLabelText("Business name for your pitch")).toHaveValue("chicos tacos");
@@ -87,16 +87,34 @@ it("builds and previews two priced renders without leaving Prospector, then resu
   expect(budgets).toHaveLength(2);
   fireEvent.change(budgets[0], { target: { value: "$4,500" } });
   fireEvent.change(budgets[1], { target: { value: "$7,000" } });
-  fireEvent.change(within(pitch).getByLabelText("Upload existing floor photo"), {
+  fireEvent.click(within(pitch).getByRole("button", { name: "Create mockup for option 1" }));
+  const first = screen.getByRole("dialog", { name: "Create mockup" });
+  expect(within(first).getByRole("button", { name: "Generate mockup" })).toBeDisabled();
+  fireEvent.change(within(first).getByLabelText("Upload floor photo"), {
     target: { files: [new File(["approved original"], "floor.jpg", { type: "image/jpeg" })] },
   });
-  fireEvent.click(await within(pitch).findByRole("checkbox", { name: /I have permission/ }));
-  fireEvent.change(within(pitch).getByLabelText("Option 1 finish"), { target: { value: "solid-epoxy" } });
-  fireEvent.change(within(pitch).getByLabelText("Option 2 finish"), { target: { value: "quartz-epoxy" } });
-  fireEvent.click(within(pitch).getByRole("button", { name: "Generate option 1 mockup" }));
-  await waitFor(() => expect(within(pitch).getByRole("button", { name: "Generate option 2 mockup" })).toBeEnabled());
-  fireEvent.click(within(pitch).getByRole("button", { name: "Generate option 2 mockup" }));
-  await waitFor(() => expect(within(pitch).getByRole("button", { name: "Preview deck" })).toBeEnabled());
+  expect(await within(first).findByRole("img", { name: "Original floor photo" })).toHaveAttribute("src", expect.stringContaining("/pitch-1"));
+  expect(within(first).getByRole("button", { name: "Generate mockup" })).toBeDisabled();
+  fireEvent.click(within(first).getByRole("checkbox", { name: /I have permission/ }));
+  fireEvent.click(within(first).getByRole("button", { name: "Solid Color Epoxy" }));
+  fireEvent.click(within(first).getByRole("button", { name: "Generate mockup" }));
+  await within(first).findByRole("img", { name: "Generated floor mockup" });
+  expect(screen.queryByAltText("Option 1 floor mockup")).not.toBeInTheDocument();
+  fireEvent.click(within(first).getByRole("button", { name: "Use this mockup" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(within(pitch).getByText("1 of 2 mockups attached")).toBeVisible();
+  expect(budgets[0]).toHaveValue("$4,500");
+  expect(budgets[1]).toHaveValue("$7,000");
+
+  fireEvent.click(within(pitch).getByRole("button", { name: "Create mockup for option 2" }));
+  const second = screen.getByRole("dialog", { name: "Create mockup" });
+  expect(within(second).getByRole("img", { name: "Original floor photo" })).toHaveAttribute("src", expect.stringContaining("/pitch-1"));
+  fireEvent.click(within(second).getByRole("button", { name: "Quartz Broadcast" }));
+  fireEvent.click(within(second).getByRole("button", { name: "Generate mockup" }));
+  await within(second).findByRole("img", { name: "Generated floor mockup" });
+  fireEvent.click(within(second).getByRole("button", { name: "Use this mockup" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(within(pitch).getByText("2 of 2 mockups attached")).toBeVisible();
   fireEvent.click(within(pitch).getByRole("button", { name: "Preview deck" }));
   const deck = within(pitch).getByRole("article");
   expect(within(deck).getByText("Budget: $4,500")).toBeVisible();
@@ -113,6 +131,33 @@ it("builds and previews two priced renders without leaving Prospector, then resu
     expect.objectContaining({ action: "render", coatingStyle: "solid-epoxy", imageBase64: "YmVmb3Jl" }),
     expect.objectContaining({ action: "render", coatingStyle: "quartz-epoxy", imageBase64: "YmVmb3Jl" }),
   ]);
+}, 10000);
+
+it("leaves the attached mockup and price alone when a generated preview is canceled", async () => {
+  renderProspector();
+  await findBranches();
+  fireEvent.click(screen.getAllByRole("button", { name: "Build Vision Pitch" })[0]);
+  const pitch = await screen.findByRole("region", { name: "Vision Pitch" });
+  const price = within(pitch).getAllByLabelText("Budget (optional)")[0];
+  fireEvent.change(price, { target: { value: "$4,500" } });
+  fireEvent.change(within(pitch).getByLabelText("Upload option 1 concept"), {
+    target: { files: [new File(["existing render"], "original.png", { type: "image/png" })] },
+  });
+  await within(pitch).findByRole("img", { name: "Option 1 floor mockup" });
+  fireEvent.click(within(pitch).getByRole("button", { name: "Create mockup for option 1" }));
+  const dialog = screen.getByRole("dialog", { name: "Create mockup" });
+  expect(within(dialog).getByRole("img", { name: "Currently attached mockup" })).toHaveAttribute("src", expect.stringContaining("/pitch-1"));
+  fireEvent.change(within(dialog).getByLabelText("Upload floor photo"), {
+    target: { files: [new File(["approved original"], "floor.jpg", { type: "image/jpeg" })] },
+  });
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /I have permission/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Generate mockup" }));
+  await within(dialog).findByRole("img", { name: "Generated floor mockup" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(within(pitch).getByRole("img", { name: "Option 1 floor mockup" })).toHaveAttribute("src", expect.stringContaining("/pitch-1"));
+  expect(price).toHaveValue("$4,500");
+  expect(within(pitch).getByRole("button", { name: "Create mockup for option 1" })).toHaveFocus();
 });
 
 it("protects the edited draft when switching branches and clears it only after confirmation", async () => {

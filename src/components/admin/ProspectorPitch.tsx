@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Eye, Pencil } from "lucide-react";
+import { ArrowLeft, Eye, MapPin, Pencil } from "lucide-react";
 import VisionPitchDeck from "../VisionPitchDeck";
 import VisionPitchFields from "./VisionPitchFields";
 import { emptyPitchOption, emptyVisionPitch, type VisionPitchDetails } from "../../lib/visionPitch";
@@ -61,44 +61,53 @@ export default function ProspectorPitch({ target, active, onBack, onEdit }: {
   }
 
   const finished = details.options.filter(option => option.imageUrl).length;
-  const control = "inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold sm:flex-none";
+  const control = "inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-semibold transition-colors sm:flex-none";
   return (
-    <section aria-labelledby="prospector-pitch-title" className="mx-auto max-w-5xl min-w-0 space-y-5">
+    <section aria-labelledby="prospector-pitch-title" className="mx-auto min-w-0 max-w-6xl">
       <button type="button" onClick={onBack} disabled={busy}
-        className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#78c8ff] disabled:opacity-50">
+        className="mb-3 inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[#a8b8b8] transition-colors hover:text-white disabled:opacity-50">
         <ArrowLeft size={16} /> Back to results
       </button>
-      <header className="flex min-w-0 flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
-        <div className="min-w-0">
-          <h1 id="prospector-pitch-title" ref={heading} tabIndex={-1} className="text-2xl font-bold text-white focus:outline-none">Vision Pitch</h1>
-          {target.listingName && <p className="mt-1 break-words text-sm font-semibold text-white/80">{target.listingName}</p>}
-          {target.listingAddress && <p className="mt-1 break-words text-xs text-white/60">{target.listingAddress}</p>}
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-          <span className="text-xs font-semibold text-white/65">{details.options.length} options &middot; {finished} mockups</span>
-          <div role="group" aria-label="Pitch view" className="flex min-w-0 flex-1 rounded-lg border border-white/10 bg-[#111719] p-1 sm:flex-none">
+      <header className="border-y border-white/10 bg-[#111716] px-4 py-5 sm:px-6">
+        <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase text-[#a6dbc6]">
+              <span aria-hidden="true" className="h-px w-5 bg-current" /> Pitch Studio
+            </p>
+            <h1 id="prospector-pitch-title" ref={heading} tabIndex={-1} className="text-3xl font-bold leading-tight text-white focus:outline-none">Vision Pitch</h1>
+            {target.listingName && <p className="mt-2 break-words text-sm font-semibold text-white/90">{target.listingName}</p>}
+            {target.listingAddress && <p className="mt-1 flex items-start gap-1.5 text-xs text-[#a8b8b8]">
+              <MapPin size={13} className="shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{target.listingAddress}</span>
+            </p>}
+          </div>
+          <div role="group" aria-label="Pitch view" className="flex min-w-0 shrink-0 rounded-lg border border-white/15 bg-[#0a0e0d] p-1">
             <button type="button" aria-pressed={!showPreview} onClick={() => setShowPreview(false)}
-              className={`${control} ${!showPreview ? "bg-white/10 text-white" : "text-white/65 hover:text-white"}`}>
-              <Pencil size={14} /> Edit
+              className={`${control} ${!showPreview ? "bg-[#25322f] text-white" : "text-[#a8b8b8] hover:text-white"}`}>
+              <Pencil size={15} className="shrink-0" /> Edit
             </button>
             <button type="button" aria-pressed={showPreview} disabled={busy || !business.trim()} onClick={() => setShowPreview(true)}
-              className={`${control} ${showPreview ? "bg-white/10 text-white" : "text-[#78c8ff] disabled:opacity-50"}`}>
-              <Eye size={15} /> Preview deck
+              className={`${control} ${showPreview ? "bg-[#25322f] text-white" : "bg-[#abdcfa] text-[#10202b] hover:bg-[#caeaff] disabled:opacity-50"}`}>
+              <Eye size={16} className="shrink-0" /> Preview deck
             </button>
           </div>
         </div>
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-white/10 pt-3 text-xs font-semibold text-[#a8b8b8]">
+          <span aria-hidden="true" className="flex gap-1">
+            {details.options.map((option, index) => (
+              <span key={index} className={`h-1 w-5 rounded-sm ${option.imageUrl ? "bg-[#a6dbc6]" : "bg-white/20"}`} />
+            ))}
+          </span>
+          <span aria-live="polite">{finished} of {details.options.length} mockups attached</span>
+        </div>
       </header>
       <div hidden={showPreview}>
-        <label className="mb-5 grid max-w-lg gap-2 text-sm font-semibold text-white/80">Business name for your pitch
-          <input value={business} required maxLength={120} onChange={event => {
-            onEdit();
-            setBusiness(event.target.value);
-          }} className="min-h-11 w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-sm text-white focus:border-[#78c8ff] focus:outline-none" />
-        </label>
-        <VisionPitchFields details={details} setDetails={updateDetails} upload={addImage} onBusyChange={setBusy} />
+        <VisionPitchFields details={details} setDetails={updateDetails} upload={addImage} onBusyChange={setBusy}
+          business={business} setBusiness={value => { onEdit(); setBusiness(value); }} />
       </div>
-      {showPreview && <VisionPitchDeck brand="Jake Epoxy" clientName={business}
-        service="Commercial flooring concepts" details={details} localPreview />}
+      {showPreview && <div className="mt-5 overflow-hidden rounded-lg border border-white/15">
+        <VisionPitchDeck brand="Jake Epoxy" clientName={business}
+          service="Commercial flooring concepts" details={details} localPreview />
+      </div>}
     </section>
   );
 }
