@@ -22,6 +22,7 @@ export default function PitchProspectFinder({ launch, onChoose, disabled, replac
   const [results, setResults] = useState<ProspectorBusiness[]>([]);
   const [picked, setPicked] = useState<ProspectorBusiness | null>(null);
   const [verifiedName, setVerifiedName] = useState("");
+  const [manual, setManual] = useState(false);
   const [searching, setSearching] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -31,6 +32,7 @@ export default function PitchProspectFinder({ launch, onChoose, disabled, replac
   async function runSearch(match?: string, input = { query, location }) {
     if (!input.query.trim() || searching || choosing || disabled) return;
     setSearching(true);
+    setManual(false);
     setPicked(null);
     setVerifiedName("");
     setError("");
@@ -58,6 +60,7 @@ export default function PitchProspectFinder({ launch, onChoose, disabled, replac
   }, [launch, disabled]);
 
   function select(business: ProspectorBusiness) {
+    setManual(false);
     setPicked(business);
     const typedName = query.trim();
     setVerifiedName(typedName.toLowerCase() === business.displayName?.text.trim().toLowerCase() ? typedName : "");
@@ -66,11 +69,12 @@ export default function PitchProspectFinder({ launch, onChoose, disabled, replac
 
   async function startPitch(event: FormEvent) {
     event.preventDefault();
-    if (!verifiedName.trim() || !picked || choosing || disabled) return;
+    if (!verifiedName.trim() || (!picked && !manual) || choosing || disabled) return;
     setChoosing(true);
     setError("");
     try {
       await onChoose(verifiedName.trim());
+      setManual(false);
       setPicked(null);
       setResults([]);
       setSearched(false);
@@ -83,6 +87,10 @@ export default function PitchProspectFinder({ launch, onChoose, disabled, replac
 
   const site = safeBusinessUrl(picked?.websiteUri);
   const map = safeBusinessUrl(picked?.googleMapsUri);
+  const mapsQuery = [query.trim(), location.trim()].filter(Boolean).join(", ");
+  const mapsLink = query.trim() && !sampleSearch
+    ? `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: mapsQuery })}`
+    : "";
 
   return (
     <section id="pitch-find" className="scroll-mt-24 space-y-4 rounded-lg border border-[#78c8ff]/20 bg-[#101719] p-4 md:p-5">
@@ -95,6 +103,12 @@ export default function PitchProspectFinder({ launch, onChoose, disabled, replac
             className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[#78c8ff] px-4 py-2 text-sm font-bold text-[#081217] disabled:opacity-50">
             {searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} {searching ? "Searching..." : "Search businesses"}
           </button>
+          {!sampleSearch && !picked && !manual && <button type="button" disabled={searching || choosing || disabled} onClick={() => {
+            setVerifiedName(query.trim().slice(0, 120));
+            setManual(true);
+          }} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/85 disabled:opacity-50">
+            Enter business manually
+          </button>}
           {sampleSearch && <button type="button" disabled={searching || choosing || disabled} onClick={() => {
             setQuery(sampleSearch.query);
             setLocation(sampleSearch.location);
@@ -105,6 +119,10 @@ export default function PitchProspectFinder({ launch, onChoose, disabled, replac
         </div>
       </form>
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      {mapsLink && !searching && !results.length && (searched || manual) &&
+        <a href={mapsLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#78c8ff]">
+          <ExternalLink size={14} /> Open search in Google Maps
+        </a>}
       {searched && !results.length && !error && !searching && <p role="status" className="text-sm text-white/65">
         {sampleSearch ? "No sample matches. This demo does not search Google Maps." : "No matches. Try the business name and ZIP."}
       </p>}
@@ -127,18 +145,18 @@ export default function PitchProspectFinder({ launch, onChoose, disabled, replac
           <p className="text-xs font-semibold text-white/70">{sampleSearch ? "Fictional sample listings" : "Google Maps"}</p>
         </div>
       )}
-      {picked && (
+      {(picked || manual) && (
         <div className="space-y-3 border-t border-white/10 pt-4">
-          <ProspectorBusinessInfo business={picked} />
-          {!!picked.photos?.length && <div className="max-w-md overflow-hidden rounded-lg border border-white/10">
+          {picked && <ProspectorBusinessInfo business={picked} />}
+          {!!picked?.photos?.length && <div className="max-w-md overflow-hidden rounded-lg border border-white/10">
             <ProspectorPhotos key={picked.id} business={picked} loadFirst />
           </div>}
-          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-[#78c8ff]">
+          {(site || map) && <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-[#78c8ff]">
             {site && <a className="inline-flex items-center gap-1.5" href={site} target="_blank" rel="noreferrer"><Globe size={14} /> Business website</a>}
             {map && <a className="inline-flex items-center gap-1.5" href={map} target="_blank" rel="noreferrer"><ExternalLink size={14} /> View on Google Maps</a>}
-          </div>
+          </div>}
           <form onSubmit={startPitch} className="flex flex-wrap items-end gap-3">
-            <label className="grid min-w-0 flex-1 basis-56 gap-1.5 text-xs font-semibold text-white/75">Verified business name for your pitch
+            <label className="grid min-w-0 flex-1 basis-56 gap-1.5 text-xs font-semibold text-white/75">{manual ? "Business name for your pitch" : "Verified business name for your pitch"}
               <input required value={verifiedName} maxLength={120} onChange={e => setVerifiedName(e.target.value)}
                 className="min-h-11 min-w-0 rounded-md border border-white/15 bg-black/30 px-3 py-2 text-sm text-white" />
             </label>
@@ -147,7 +165,7 @@ export default function PitchProspectFinder({ launch, onChoose, disabled, replac
               {choosing ? "Preparing pitch..." : "Start pitch"} <ArrowRight size={16} />
             </button>
           </form>
-          {replacingDraft && <p className="text-xs text-white/65">Starting a pitch replaces the open draft. Saved links stay intact.</p>}
+          {replacingDraft && <p className="text-xs text-white/65">Starting a pitch replaces the open draft.</p>}
         </div>
       )}
     </section>

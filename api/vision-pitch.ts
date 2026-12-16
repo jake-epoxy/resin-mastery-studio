@@ -72,6 +72,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         textQuery: location.trim() ? `${query.trim()} in ${location.trim()}` : query.trim(), pageSize: 8,
       }),
     });
+    if (upstream.status === 401 || upstream.status === 403) {
+      return res.status(503).json({ error: 'Google Places denied access for Resin OS. You can still start a pitch manually.' });
+    }
     if (!upstream.ok) return res.status(upstream.status === 429 ? 429 : 502).json({ error: 'Google Places is unavailable.' });
     const data = await upstream.json();
     return res.status(200).json(placeId ? { places: [data] } : data);

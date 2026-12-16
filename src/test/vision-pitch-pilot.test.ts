@@ -56,6 +56,13 @@ describe('owner-only Vision Pitch', () => {
     expect(result.json).toHaveBeenCalledWith({ places: [{ id: 'demo' }] });
   });
 
+  it('distinguishes an upstream Google denial from an owner sign-in failure', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('{"error":{"status":"PERMISSION_DENIED"}}', { status: 403 }));
+    const result = await request({ action: 'find', query: "Chico's Tacos", location: 'El Paso' }, 'Bearer owner');
+    expect(result.status).toHaveBeenCalledWith(503);
+    expect(result.json).toHaveBeenCalledWith({ error: expect.stringContaining('start a pitch manually') });
+  });
+
   it('validates approved upload render inputs before handing off to the existing visualizer', async () => {
     expect((await request({ action: 'render', imageBase64: 'abcd', coatingStyle: 'unknown', colorDescription: 'Gray' }, 'Bearer owner')).status)
       .toHaveBeenCalledWith(400);
