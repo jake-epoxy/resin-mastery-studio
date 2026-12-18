@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { ArrowLeft, Eye, MapPin, Pencil } from "lucide-react";
+import { ArrowLeft, Eye, Library, MapPin, Pencil } from "lucide-react";
 import VisionPitchDeck from "../VisionPitchDeck";
 import VisionPitchFields from "./VisionPitchFields";
+import PitchDelivery from "./PitchDelivery";
 import type { ProspectorBusiness } from "../../lib/placesSearch";
+import type { PitchSummary } from "../../lib/pitchLibrary";
 import type { VisionPitchDetails } from "../../lib/visionPitch";
 
 export interface ProspectorPitchTarget {
@@ -10,11 +12,12 @@ export interface ProspectorPitchTarget {
   initialName: string;
   listing?: ProspectorBusiness;
   photoIndex?: number;
+  savedPlaceId?: string;
 }
 
 export default function ProspectorPitch({
   target, active, onBack, onEdit, details, setDetails, upload, onOpenVisualizer, pendingMockup, onUsePendingMockup,
-  dockedSimulator, simulatorBusy, onRemoveOption,
+  dockedSimulator, simulatorBusy, onRemoveOption, saved, onSaved, onOpenLibrary, onRestoreListing,
 }: {
   target: ProspectorPitchTarget;
   active: boolean;
@@ -29,10 +32,17 @@ export default function ProspectorPitch({
   dockedSimulator?: ReactNode;
   simulatorBusy: boolean;
   onRemoveOption: (optionIndex: number) => void;
+  saved: PitchSummary | null;
+  onSaved: (item: PitchSummary) => void;
+  onOpenLibrary: (opener: HTMLButtonElement) => void;
+  onRestoreListing: () => Promise<void>;
 }) {
   const [business, setBusiness] = useState(target.initialName);
   const [busy, setBusy] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
+  const [loadingPhoto, setLoadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (active) heading.current?.focus();
@@ -47,10 +57,16 @@ export default function ProspectorPitch({
   const control = "inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-semibold transition-colors sm:flex-none";
   return (
     <section aria-labelledby="prospector-pitch-title" className="mx-auto min-w-0 max-w-6xl">
-      <button type="button" onClick={onBack} disabled={busy || simulatorBusy}
-        className="mb-3 inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[#a8b8b8] transition-colors hover:text-white disabled:opacity-50">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
+      <button type="button" onClick={onBack} disabled={busy || simulatorBusy || deliveryBusy}
+        className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[#a8b8b8] transition-colors hover:text-white disabled:opacity-50">
         <ArrowLeft size={16} /> Back to results
       </button>
+      <button type="button" onClick={event => onOpenLibrary(event.currentTarget)} disabled={busy || simulatorBusy || deliveryBusy}
+        className="inline-flex min-h-10 items-center gap-2 rounded-md border border-white/20 px-3 text-sm font-semibold text-white disabled:opacity-50">
+        <Library size={16} /> Pitch Library
+      </button>
+      </div>
       <header className="border-y border-white/10 bg-[#111716] px-4 py-5 sm:px-6">
         <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -84,6 +100,7 @@ export default function ProspectorPitch({
         </div>
       </header>
       <div hidden={showPreview}>
+        <fieldset disabled={deliveryBusy} className="min-w-0">
         <div className={dockedSimulator ? "grid min-w-0 items-start gap-x-4 xl:grid-cols-[minmax(0,1fr)_minmax(21rem,0.47fr)]" : undefined}>
           {dockedSimulator && <aside aria-label="Prospector visualizer"
             className="relative mt-5 min-w-0 rounded-lg border border-white/15 bg-[#101614] p-3 sm:p-4 xl:sticky xl:top-4 xl:order-2 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto xl:overscroll-contain">
@@ -94,14 +111,29 @@ export default function ProspectorPitch({
               business={business} setBusiness={value => { onEdit(); setBusiness(value); }}
               listing={target.listing} photoIndex={target.photoIndex} onOpenVisualizer={onOpenVisualizer}
               pendingMockup={pendingMockup} onUsePendingMockup={onUsePendingMockup}
-              simulatorBusy={simulatorBusy} onRemoveOption={onRemoveOption} />
+              simulatorBusy={simulatorBusy} onRemoveOption={onRemoveOption}
+              listingAction={target.savedPlaceId && !target.listing ? <>
+                <button type="button" disabled={loadingPhoto} className="min-h-10 rounded-md border border-white/20 px-3 text-xs font-semibold text-[#abdcfa]"
+                  onClick={async () => {
+                    setLoadingPhoto(true);
+                    setPhotoError("");
+                    try { await onRestoreListing(); } catch (error) {
+                      setPhotoError(error instanceof Error ? error.message : "Listing photos are unavailable.");
+                    } finally { setLoadingPhoto(false); }
+                  }}>{loadingPhoto ? "Loading listing photos..." : "Load listing photos"}</button>
+                {photoError && <p role="alert" className="text-xs text-red-300">{photoError}</p>}
+              </> : undefined} />
           </div>
         </div>
+        </fieldset>
       </div>
       {showPreview && <div className="mt-5 overflow-hidden rounded-lg border border-white/15">
         <VisionPitchDeck brand="Jake Epoxy" clientName={business}
           service="Commercial flooring concepts" details={details} localPreview />
       </div>}
+      <PitchDelivery business={business} details={details} placeId={target.listing?.id || target.savedPlaceId}
+        saved={saved} onSaved={onSaved} onEdit={onEdit}
+        onBusyChange={setDeliveryBusy} disabled={busy || simulatorBusy} />
     </section>
   );
 }

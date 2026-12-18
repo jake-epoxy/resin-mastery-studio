@@ -23,17 +23,20 @@ import {
   Shield,
   Clock,
   TrendingUp,
-  Lock
+  Lock,
+  Library
 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import CalendarManager from "./CalendarManager";
 import { supabase } from "@/lib/supabase";
 import type { ProspectorPitchTarget } from "../../components/admin/ProspectorPitch";
-import type { ProspectorBusiness } from "../../lib/placesSearch";
+import { searchPlaces, type ProspectorBusiness } from "../../lib/placesSearch";
+import type { PitchSummary, SavedPitch } from "../../lib/pitchLibrary";
 import { floorMockupFile, generateFloorVisualization } from "../../lib/floorVisualizer";
 import { emptyPitchOption, emptyVisionPitch, MAX_PITCH_OPTIONS, type VisionPitchDetails } from "../../lib/visionPitch";
 
 const ProspectorPitch = lazy(() => import("../../components/admin/ProspectorPitch"));
+const PitchLibraryDialog = lazy(() => import("../../components/admin/PitchLibraryDialog"));
 const comparableName = (value: string) => value.trim().toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 // Recommended keywords for quick searching
@@ -61,7 +64,7 @@ const COATING_STYLES = [
 ];
 
 type Business = ProspectorBusiness;
-type PitchRender = { image: string; optionIndex?: number };
+type PitchRender = { image: string; optionIndex?: number; finish?: string };
 
 function initialPitchDetails(): VisionPitchDetails {
   return {
@@ -111,10 +114,13 @@ export default function Autopilot() {
   const [pitchDetails, setPitchDetails] = useState(initialPitchDetails);
   const [pitchOpen, setPitchOpen] = useState(false);
   const [pitchEdited, setPitchEdited] = useState(false);
-  const [pendingMockup, setPendingMockup] = useState("");
+  const [pendingMockup, setPendingMockup] = useState<{ url: string; finish?: string } | null>(null);
+  const [savedPitch, setSavedPitch] = useState<PitchSummary | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [renderOption, setRenderOption] = useState<number>();
   const pitchImages = useRef(new Set<string>());
   const pitchOpener = useRef<HTMLButtonElement | null>(null);
+  const libraryOpener = useRef<HTMLButtonElement | null>(null);
   const visualizerOpener = useRef<HTMLButtonElement | null>(null);
   const dockHeading = useRef<HTMLHeadingElement | null>(null);
   const dockResult = useRef<HTMLDivElement | null>(null);
@@ -135,8 +141,9 @@ export default function Autopilot() {
 
   function usePendingMockup(index: number) {
     if (!pendingMockup || !pitchDetails.options[index]) return;
-    setPitchDetails(old => ({ ...old, options: old.options.map((option, i) => i === index ? { ...option, imageUrl: pendingMockup } : option) }));
-    setPendingMockup("");
+    setPitchDetails(old => ({ ...old, options: old.options.map((option, i) => i === index
+      ? { ...option, imageUrl: pendingMockup.url, finish: pendingMockup.finish || option.finish } : option) }));
+    setPendingMockup(null);
     setPitchEdited(true);
   }
 
@@ -160,7 +167,8 @@ export default function Autopilot() {
       setPitchTarget(next);
       setPitchDetails(details);
       setPitchEdited(false);
-      setPendingMockup("");
+      setPendingMockup(null);
+      setSavedPitch(null);
     }
     if (imageUrl) {
       pitchImages.current.add(imageUrl);
@@ -168,13 +176,13 @@ export default function Autopilot() {
       const targetOption = render?.optionIndex;
       const index = targetOption !== undefined && options[targetOption] ? targetOption : options.findIndex(option => !option.imageUrl);
       if (index >= 0) {
-        options[index] = { ...options[index], imageUrl };
+        options[index] = { ...options[index], imageUrl, finish: render?.finish || options[index].finish };
       } else if (options.length < MAX_PITCH_OPTIONS) {
-        options.push({ ...emptyPitchOption(), title: `Option ${options.length + 1}`, imageUrl });
+        options.push({ ...emptyPitchOption(), title: `Option ${options.length + 1}`, imageUrl, finish: render?.finish });
       }
       const attached = index >= 0 || options.length > details.options.length;
       setPitchDetails({ ...details, options });
-      setPendingMockup(attached ? "" : imageUrl);
+      setPendingMockup(attached ? null : { url: imageUrl, finish: render?.finish });
       setPitchEdited(true);
       toast({ title: attached ? `Mockup added to option ${index >= 0 ? index + 1 : options.length}` : "Mockup ready to attach" });
     }
@@ -198,6 +206,40 @@ export default function Autopilot() {
     closeVisualizer();
     setPitchOpen(false);
     requestAnimationFrame(() => pitchOpener.current?.focus());
+  }
+
+  function openLibrary(opener: HTMLButtonElement) {
+    libraryOpener.current = opener;
+    setLibraryOpen(true);
+  }
+
+  function closeLibrary() {
+    setLibraryOpen(false);
+    requestAnimationFrame(() => libraryOpener.current?.focus());
+  }
+
+  function openSavedPitch(saved: SavedPitch) {
+    if (!isPitchOwner) return;
+    if (savedPitch?.id === saved.id && pitchTarget) {
+      closeLibrary();
+      setPitchOpen(true);
+      return;
+    }
+    const opener = libraryOpener.current;
+    if (!opener || !openPitch({ id: `saved:${saved.id}`, initialName: saved.client_name, savedPlaceId: saved.place_id || undefined }, opener)) return;
+    closeVisualizer();
+    setPitchDetails(saved.details);
+    setSavedPitch(saved);
+    setLibraryOpen(false);
+  }
+
+  async function restoreSavedListing() {
+    const target = pitchTarget;
+    if (!target?.savedPlaceId || !isPitchOwner) return;
+    const { places } = await searchPlaces({ query: target.initialName, location: "", placeId: target.savedPlaceId });
+    const listing = places.find(place => place.id === target.savedPlaceId);
+    if (!listing?.photos?.length) throw new Error("This listing has no available photos.");
+    setPitchTarget(current => current?.id === target.id ? { ...current, listing, photoIndex: 0 } : current);
   }
 
   useEffect(() => {
@@ -265,9 +307,10 @@ export default function Autopilot() {
   const [selectedColor, setSelectedColor] = useState(COATING_STYLES[0].colors[0]);
   const [isVisualizing, setIsVisualizing] = useState(false);
   const [visualizedImage, setVisualizedImage] = useState<string | null>(null);
+  const [visualizedFinish, setVisualizedFinish] = useState("");
   const [renderCarried, setRenderCarried] = useState(false);
   const [customNotes, setCustomNotes] = useState("");
-  const simulatorDocked = Boolean(isPitchOwner && pitchOpen && selectedBiz && selectedBiz.id === pitchTarget?.id);
+  const simulatorDocked = Boolean(isPitchOwner && pitchOpen && selectedBiz && selectedBiz.id === pitchTarget?.listing?.id);
   useEffect(() => {
     if (simulatorDocked && visualizedImage && !renderCarried) dockResult.current?.focus();
   }, [simulatorDocked, visualizedImage, renderCarried]);
@@ -442,7 +485,10 @@ export default function Autopilot() {
   function continueWithMockup(opener: HTMLButtonElement) {
     if (!isPitchOwner || !visualizedImage || !selectedBiz || renderCarried || isVisualizing) return;
     const backTarget = simulatorDocked ? pitchOpener.current : visualizerOpener.current;
-    if (!openListingPitch(selectedBiz, backTarget ?? opener, { image: visualizedImage, optionIndex: renderOption })) return;
+    const render = { image: visualizedImage, optionIndex: renderOption, finish: visualizedFinish };
+    if (!(simulatorDocked && pitchTarget
+      ? openPitch(pitchTarget, backTarget ?? opener, render)
+      : openListingPitch(selectedBiz, backTarget ?? opener, render))) return;
     setRenderCarried(true);
     setRenderOption(undefined);
   }
@@ -470,6 +516,7 @@ export default function Autopilot() {
 
       if (isPitchOwner) {
         setVisualizedImage(await generateFloorVisualization(rawBase64, selectedStyle.id, selectedColor, customNotes.trim() || undefined));
+        setVisualizedFinish(selectedStyle.id);
         toast({ title: "Visualization Ready!" });
         return;
       }
@@ -790,9 +837,13 @@ export default function Autopilot() {
             upload={addPitchImage} onOpenVisualizer={openPitchVisualizer}
             pendingMockup={Boolean(pendingMockup)} onUsePendingMockup={usePendingMockup}
             dockedSimulator={simulatorDocked ? simulatorContent : undefined} simulatorBusy={isVisualizing}
-            onRemoveOption={adjustRenderOptionAfterRemoval} />
+            onRemoveOption={adjustRenderOptionAfterRemoval} saved={savedPitch} onOpenLibrary={openLibrary} onRestoreListing={restoreSavedListing}
+            onSaved={item => { setSavedPitch(item); setPitchEdited(false); }} />
         </Suspense>
       </div>}
+      {isPitchOwner && libraryOpen && <Suspense fallback={<p role="status">Opening library...</p>}>
+        <PitchLibraryDialog onClose={closeLibrary} onOpen={openSavedPitch} />
+      </Suspense>}
       <div hidden={Boolean(isPitchOwner && pitchOpen)}>
       {/* ═══ PAYWALL ═══ */}
       {!prospectorActive && (
@@ -1039,6 +1090,10 @@ export default function Autopilot() {
           </button>
         </form>
         {isPitchOwner && <div className="mt-4 flex flex-wrap justify-end gap-3">
+          <button type="button" onClick={event => openLibrary(event.currentTarget)}
+            className="inline-flex min-h-10 items-center gap-2 rounded-md border border-white/20 px-3 text-sm font-semibold text-white hover:bg-white/10">
+            <Library size={15} /> Pitch Library
+          </button>
           {pitchTarget && <button type="button" onClick={event => openPitch(pitchTarget, event.currentTarget)}
             className="inline-flex min-h-10 items-center gap-2 rounded-md border border-white/20 px-3 text-sm font-semibold text-white">
             <FileText size={15} /> Resume draft

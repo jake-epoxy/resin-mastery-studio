@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Camera, Check, ImagePlus, Layers3, Plus, Sparkles, X } from "lucide-react";
-import { emptyPitchOption, MAX_PITCH_OPTIONS, type PitchOption, type VisionPitchDetails } from "../../lib/visionPitch";
+import { emptyPitchOption, MAX_PITCH_OPTIONS, PITCH_FINISHES, PITCH_TOPCOATS, type PitchOption, type VisionPitchDetails } from "../../lib/visionPitch";
 import type { ProspectorBusiness } from "../../lib/placesSearch";
 import PitchMockupDialog from "./PitchMockupDialog";
 import ProspectorPhotos from "./ProspectorPhotos";
@@ -50,12 +50,13 @@ interface VisionPitchFieldsProps {
   onUsePendingMockup: (optionIndex: number) => void;
   simulatorBusy: boolean;
   onRemoveOption: (optionIndex: number) => void;
+  listingAction?: React.ReactNode;
   sampleMode?: boolean;
 }
 
 export default function VisionPitchFields({
   business, setBusiness, details, setDetails, upload, onBusyChange,
-  listing, photoIndex, onOpenVisualizer, pendingMockup, onUsePendingMockup, simulatorBusy, onRemoveOption, sampleMode = false,
+  listing, photoIndex, onOpenVisualizer, pendingMockup, onUsePendingMockup, simulatorBusy, onRemoveOption, listingAction, sampleMode = false,
 }: VisionPitchFieldsProps) {
   const [uploading, setUploading] = useState(false);
   const [mockup, setMockup] = useState<{ index: number; opener: HTMLButtonElement } | null>(null);
@@ -132,6 +133,7 @@ export default function VisionPitchFields({
             </label>
           </div>
           <div className="min-w-0 space-y-3">
+            {listingAction}
             {listing && hasListingPhotos && <ProspectorPhotos business={listing} loadFirst initialIndex={photoIndex}
               onOpenVisualizer={busy || sampleMode || simulatorBusy ? undefined : onOpenVisualizer} onPhotoChange={setListingPhotoIndex} />}
             {(!hasListingPhotos || details.existingImageUrl) && <figure className="relative grid aspect-video place-items-center overflow-hidden rounded-lg border border-white/15 bg-[#161e1c]">
@@ -231,6 +233,20 @@ export default function VisionPitchFields({
                   maxLength={60} placeholder="e.g. $4,500" className={`${inputStyle} tabular-nums`} />
               </label>
               </div>
+              <div className="grid min-w-0 gap-3 md:grid-cols-2">
+                <label className={fieldStyle}>Flooring system
+                  <select value={option.finish || ""} onChange={e => optionPatch(index, { finish: e.target.value })} className={inputStyle}>
+                    <option value="">Not specified</option>
+                    {Object.entries(PITCH_FINISHES).map(([value, finish]) => <option key={value} value={value}>{finish.name}</option>)}
+                  </select>
+                </label>
+                <label className={fieldStyle}>Proposed topcoat
+                  <select value={option.topcoat || ""} onChange={e => optionPatch(index, { topcoat: e.target.value })} className={inputStyle}>
+                    <option value="">To be confirmed</option>
+                    {Object.entries(PITCH_TOPCOATS).map(([value, topcoat]) => <option key={value} value={value}>{topcoat.name}</option>)}
+                  </select>
+                </label>
+              </div>
               <label className={fieldStyle}>Included areas, system and finish
                 <textarea value={option.scope} onChange={e => optionPatch(index, { scope: e.target.value })}
                   maxLength={1300} rows={3} className={inputStyle} />
@@ -262,7 +278,7 @@ export default function VisionPitchFields({
         beforeUrl={details.existingImageUrl} attachedUrl={activeOption.imageUrl}
         sourceFile={sourceFile} photoPermission={Boolean(sourceFile && photoPermission)}
         onPermissionChange={setPhotoPermission} onSourceUpload={saveOriginal}
-        onAttach={async file => optionPatch(mockup.index, { imageUrl: await saveImage(file) })}
+        onAttach={async (file, finish) => optionPatch(mockup.index, { imageUrl: await saveImage(file), finish })}
         onBusyChange={onBusyChange} onClose={() => setMockup(null)} opener={mockup.opener} />}
     </div>
   );

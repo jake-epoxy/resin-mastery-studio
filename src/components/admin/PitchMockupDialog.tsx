@@ -12,7 +12,7 @@ interface Props {
   photoPermission: boolean;
   onPermissionChange: (checked: boolean) => void;
   onSourceUpload: (file: File) => Promise<void>;
-  onAttach: (file: File) => Promise<void>;
+  onAttach: (file: File, finish: string) => Promise<void>;
   onBusyChange: (busy: boolean) => void;
   onClose: () => void;
   opener: HTMLButtonElement | null;
@@ -155,7 +155,7 @@ export default function PitchMockupDialog({
             {operation === "render" ? "Rendering..." : "Generate mockup"}
           </button>
           <button type="button" disabled={!draft || busy} onClick={() => void run("attach", async () => {
-            await onAttach(floorMockupFile(draft, `option-${optionNumber}`));
+            await onAttach(floorMockupFile(draft, `option-${optionNumber}`), style.id);
             onClose();
           })} className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#abdcfa] px-3 text-xs font-bold text-[#10202b] transition-colors hover:bg-[#caeaff] disabled:opacity-50">
             <Check size={15} /> {operation === "attach" ? "Attaching..." : "Use this mockup"}

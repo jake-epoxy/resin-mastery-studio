@@ -1,6 +1,6 @@
-import { ArrowDown, ArrowUpRight, Calendar, Mail, Printer } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Calendar, Mail, Printer, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
-import { normalizeVisionPitch, pitchImageUrl, type VisionPitchDetails } from "../lib/visionPitch";
+import { normalizeVisionPitch, pitchImageUrl, PITCH_FINISHES, PITCH_TOPCOATS, type VisionPitchDetails } from "../lib/visionPitch";
 
 interface VisionPitchDeckProps {
   localPreview?: boolean;
@@ -37,6 +37,7 @@ export default function VisionPitchDeck(props: VisionPitchDeckProps) {
   const email = installerEmail && /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(installerEmail) ? installerEmail : "";
   const accent = /^#[\da-f]{6}$/i.test(props.accent || "") ? props.accent : "#78c8ff";
   const title = clientName.trim() || area || "Flooring Concept";
+  const missingFinishes = ["flake-epoxy", "metallic-epoxy"].filter(finish => !options.some(option => option.finish === finish));
   return (
     <article className="bg-[#f7f8f5] text-[#171d1a] font-inter [overflow-wrap:anywhere] print:bg-white">
       <header className={`relative isolate flex flex-col justify-between overflow-hidden bg-[#141a18] p-5 text-white print:break-inside-avoid print:min-h-0 print:bg-white print:text-black print:[&_p]:text-black ${compact ? 'min-h-[320px]' : 'min-h-[410px] md:min-h-[540px] md:p-10'}`}>
@@ -94,6 +95,7 @@ export default function VisionPitchDeck(props: VisionPitchDeckProps) {
                   <li key={index} className="min-w-0 break-inside-avoid border-t border-[#d9ded8] py-5">
                     <p className="text-xs font-bold uppercase text-[#426456]">Option {String(index + 1).padStart(2, "0")}</p>
                     <h3 className="mt-2 text-lg font-bold">{option.title}</h3>
+                    {option.finish && <p className="mt-1 text-sm font-semibold text-[#426456]">{PITCH_FINISHES[option.finish]?.name}</p>}
                     {option.budget && <p className="mt-1 text-sm font-semibold">Budget: {option.budget}</p>}
                     {option.scope && <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#37433d]">{option.scope}</p>}
                     {option.imageUrl && <figure className="mt-4">
@@ -101,13 +103,34 @@ export default function VisionPitchDeck(props: VisionPitchDeckProps) {
                         className="aspect-[4/3] w-full rounded-lg bg-[#e7ebe5] object-contain" />
                       <figcaption className="mt-2 text-xs text-[#426456]">Illustrative concept</figcaption>
                     </figure>}
+                    {option.finish && <p className="mt-4 text-sm leading-relaxed text-[#37433d]">{PITCH_FINISHES[option.finish]?.benefit}</p>}
+                    {option.topcoat && <p className="mt-3 flex items-start gap-2 border-l-2 border-[#7ca88e] pl-3 text-sm font-semibold text-[#234436]">
+                      <ShieldCheck size={17} className="mt-0.5 shrink-0" /> Proposed protection: {PITCH_TOPCOATS[option.topcoat]?.name}
+                    </p>}
                   </li>
                 ))}
               </ol>
             )}
           </DeckSection>
         )}
-        {siteNotes && <DeckSection label="03 / Site and scheduling">
+        {missingFinishes.length > 0 && <DeckSection label="Finish comparison">
+          <div className={`grid gap-5 ${!compact ? "md:grid-cols-2" : ""}`}>
+            {missingFinishes.map(finish => <div key={finish} className="break-inside-avoid">
+              <h3 className="text-base font-bold">{PITCH_FINISHES[finish].name}</h3>
+              <p className="mt-1 text-sm leading-relaxed text-[#37433d]">{PITCH_FINISHES[finish].benefit}</p>
+            </div>)}
+          </div>
+        </DeckSection>}
+        <DeckSection label="Topcoat options">
+          <div className={`grid gap-5 ${!compact ? "md:grid-cols-2" : ""}`}>
+            {Object.values(PITCH_TOPCOATS).map(topcoat => <div key={topcoat.name} className="break-inside-avoid">
+              <h3 className="flex items-start gap-2 text-base font-bold"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-[#426456]" /> {topcoat.name}</h3>
+              <p className="mt-1 text-sm leading-relaxed text-[#37433d]">{topcoat.benefit}</p>
+            </div>)}
+          </div>
+          <p className="mt-5 text-xs leading-relaxed text-[#4a5b52]">Final topcoat, texture, and return-to-service timing are confirmed after reviewing the slab, traffic, and cleaning needs. Only the written quote confirms what is included.</p>
+        </DeckSection>
+        {siteNotes && <DeckSection label="Site and scheduling">
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#37433d]">{siteNotes}</p>
         </DeckSection>}
         <footer className="space-y-4 py-8 md:py-12">

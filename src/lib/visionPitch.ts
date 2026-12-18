@@ -3,6 +3,8 @@ export interface PitchOption {
   scope: string;
   budget: string;
   imageUrl: string;
+  finish?: string;
+  topcoat?: string;
 }
 
 export interface VisionPitchDetails {
@@ -16,6 +18,27 @@ export interface VisionPitchDetails {
 }
 
 export const MAX_PITCH_OPTIONS = 4;
+export const PITCH_FINISHES: Record<string, { name: string; benefit: string }> = {
+  "flake-epoxy": { name: "Flake epoxy", benefit: "A multi-color flake blend gives busy floors a consistent look and makes everyday marks less noticeable. The sealed surface is easy to sweep and mop, and the texture can be specified for areas that need more traction." },
+  "metallic-epoxy": { name: "Metallic epoxy", benefit: "Layered metallic pigments create movement and depth that shift with the lighting. A seamless finish gives lobbies, dining rooms, and showrooms a distinctive look without grout lines to clean." },
+  "marble-epoxy": { name: "Marble-look epoxy", benefit: "Custom veining gives reception and gathering spaces the look of polished stone in a continuous finish without grout lines." },
+  "solid-epoxy": { name: "Solid color epoxy", benefit: "A clean, uniform finish is easy to coordinate with brand colors and simplify across connected work areas." },
+  "quartz-epoxy": { name: "Quartz broadcast", benefit: "Colored quartz combines a decorative look with a textured surface that can be specified for demanding traffic and cleaning routines." },
+  "polished-concrete": { name: "Polished concrete", benefit: "A refined concrete finish brings out the character of the slab for a clean, understated look. Appearance varies with the existing concrete." },
+};
+export const PITCH_TOPCOATS: Record<string, { name: string; benefit: string }> = {
+  polyaspartic: { name: "Polyaspartic topcoat", benefit: "A compatible, UV-stable clear coat can help preserve the finish around windows and entrances while taking everyday wear. Fast-cure products may shorten downtime when the site and full system allow it." },
+  industrial: { name: "Industrial scratch-resistant topcoat", benefit: "A high-wear finish adds protection against abrasion from foot traffic, chairs, and carts. It helps protect the decorative layer underneath, but no coating is scratch-proof." },
+};
+export const PITCH_IMAGE_LIMIT = 650_000;
+export const PITCH_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export function isStoredPitchImage(value: unknown): boolean {
+  return typeof value === "string" && value.length <= PITCH_IMAGE_LIMIT && /^data:image\/jpeg;base64,[a-z0-9+/]+={0,2}$/i.test(value);
+}
+export function isPitchRecipient(value: unknown): boolean {
+  return typeof value === "string" && value.length <= 254 &&
+    /^[a-z0-9.!#$%&'*+/=?^_{}|~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value);
+}
 export const emptyPitchOption = (): PitchOption => ({ title: "", scope: "", budget: "", imageUrl: "" });
 export const emptyVisionPitch = (): VisionPitchDetails => ({
   area: "", squareFeet: "", condition: "", existingImageUrl: "", options: [], siteNotes: "", nextStep: "",
@@ -34,6 +57,7 @@ const trimText = (value: unknown, limit: number) => typeof value === "string" ? 
 
 export function pitchImageUrl(value: unknown, localPreview = false): string {
   if (typeof value !== "string" || !value) return "";
+  if (isStoredPitchImage(value)) return value;
   if (/^\/(?!\/)/.test(value)) return value;
   try {
     const url = new URL(value);
@@ -50,13 +74,17 @@ export function normalizeVisionPitch(value?: Partial<VisionPitchDetails> | null,
     squareFeet: /^[1-9]\d{0,8}$/.test(squareFeet) ? squareFeet : "",
     condition: trimText(value?.condition, 1500),
     existingImageUrl: pitchImageUrl(value?.existingImageUrl, localPreview),
-    options: Array.isArray(value?.options) ? value.options.slice(0, MAX_PITCH_OPTIONS).flatMap((option) => {
+    options: Array.isArray(value?.options) ? value.options.slice(0, MAX_PITCH_OPTIONS).flatMap((option, index) => {
       const title = trimText(option?.title, 90);
-      return title ? [{
-        title,
+      const finish = typeof option?.finish === "string" && Object.prototype.hasOwnProperty.call(PITCH_FINISHES, option.finish) ? option.finish : "";
+      const topcoat = typeof option?.topcoat === "string" && Object.prototype.hasOwnProperty.call(PITCH_TOPCOATS, option.topcoat) ? option.topcoat : "";
+      return title || option?.imageUrl || option?.scope || option?.budget || finish || topcoat ? [{
+        title: title || `Option ${index + 1}`,
         scope: trimText(option.scope, 1300),
         budget: trimText(option.budget, 60),
         imageUrl: pitchImageUrl(option.imageUrl, localPreview),
+        finish,
+        topcoat,
       }] : [];
     }) : [],
     siteNotes: trimText(value?.siteNotes, 1500),

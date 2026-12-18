@@ -133,6 +133,68 @@ it("builds and previews two priced renders without leaving Prospector, then resu
   ]);
 }, 10000);
 
+it("adds finish benefits to the deck and saves, reopens, and resends from the library", async () => {
+  let stored: Record<string, any> | undefined;
+  const originalFetch = test.fetch.getMockImplementation()!;
+  const sentRequests: string[] = [];
+  test.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url !== "/api/vision-pitch-decks") return originalFetch(url);
+    const body = JSON.parse(String(init?.body));
+    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer owner-token");
+    if (body.action === "save") {
+      stored = { ...stored, id: body.id, client_name: body.business, recipient_email: body.recipient,
+        updated_at: "2026-12-18T22:00:00Z", details: body.details };
+      return { ok: true, json: async () => ({ item: stored }) };
+    }
+    if (body.action === "list") return { ok: true, json: async () => ({ items: stored ? [stored] : [], nextOffset: null }) };
+    if (body.action === "get") return { ok: true, json: async () => ({ item: stored }) };
+    if (body.action === "send") {
+      sentRequests.push(body.requestId);
+      stored = { ...stored, last_sent_at: "2026-12-18T22:01:00Z", last_sent_to: "client@example.test", last_share_id: body.requestId };
+      return { ok: true, json: async () => ({ item: stored }) };
+    }
+    throw new Error(`Unexpected library action: ${body.action}`);
+  });
+
+  renderProspector();
+  await findBranches();
+  fireEvent.click(screen.getAllByRole("button", { name: "Build Vision Pitch" })[0]);
+  let pitch = await screen.findByRole("region", { name: "Vision Pitch" }, { timeout: 3000 });
+  fireEvent.change(within(pitch).getAllByLabelText("Flooring system")[0], { target: { value: "flake-epoxy" } });
+  fireEvent.change(within(pitch).getAllByLabelText("Flooring system")[1], { target: { value: "metallic-epoxy" } });
+  fireEvent.change(within(pitch).getAllByLabelText("Proposed topcoat")[0], { target: { value: "polyaspartic" } });
+  fireEvent.change(within(pitch).getAllByLabelText("Budget (optional)")[0], { target: { value: "$4,500" } });
+  fireEvent.click(within(pitch).getByRole("button", { name: "Preview deck" }));
+  const deck = within(pitch).getByRole("article");
+  expect(within(deck).getByText(/multi-color flake blend/)).toBeVisible();
+  expect(within(deck).getByText(/metallic pigments create movement/)).toBeVisible();
+  expect(within(deck).getByText(/Fast-cure products may shorten downtime/)).toBeVisible();
+  expect(within(deck).getByText(/no coating is scratch-proof/)).toBeVisible();
+  fireEvent.change(within(pitch).getByLabelText("Client email"), { target: { value: "client@example.test" } });
+  fireEvent.click(within(pitch).getByRole("button", { name: "Save draft" }));
+  expect(await within(pitch).findByText("Saved to Pitch Library.")).toBeVisible();
+  expect(sentRequests).toHaveLength(0);
+  expect(stored?.details.options[0]).toMatchObject({ budget: "$4,500", finish: "flake-epoxy", topcoat: "polyaspartic" });
+  fireEvent.click(within(pitch).getByRole("button", { name: "Send to client" }));
+  expect(await within(pitch).findByText(/Pitch email accepted for/)).toBeVisible();
+  expect(sentRequests).toHaveLength(1);
+
+  fireEvent.click(within(pitch).getByRole("button", { name: "Back to results" }));
+  fireEvent.click(screen.getByRole("button", { name: "Build Vision Pitch" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pitch Library" }));
+  const library = await screen.findByRole("dialog", { name: "Pitch Library" }, { timeout: 3000 });
+  fireEvent.click(await within(library).findByRole("button", { name: /Edit chicos tacos/i }));
+  await waitFor(() => expect(library).not.toBeInTheDocument());
+  pitch = screen.getByRole("region", { name: "Vision Pitch" });
+  const budget = within(pitch).getAllByLabelText("Budget (optional)")[0];
+  expect(budget).toHaveValue("$4,500");
+  fireEvent.change(budget, { target: { value: "$5,000" } });
+  fireEvent.click(within(pitch).getByRole("button", { name: "Resend pitch" }));
+  expect(await within(pitch).findByText(/Pitch email accepted for/)).toBeVisible();
+  expect(stored?.details.options[0].budget).toBe("$5,000");
+  expect(new Set(sentRequests).size).toBe(2);
+}, 15000);
+
 it("leaves the attached mockup and price alone when a generated preview is canceled", async () => {
   renderProspector();
   await findBranches();

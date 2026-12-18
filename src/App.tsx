@@ -21,6 +21,7 @@ const FoundingPartnerAgreement = lazy(() => import("./components/FoundingPartner
 const JakeEpoxyLanding = lazy(() => import("./pages/JakeEpoxyLanding"));
 const JakeMentorshipPromo = lazy(() => import("./pages/JakeMentorshipPromo"));
 const StudentOnboarding = lazy(() => import("./pages/StudentOnboarding"));
+const VisionPitchLive = lazy(() => import("./pages/VisionPitchLive"));
 
 const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
 const AdminDashboard = lazy(() => import("./pages/admin/Dashboard"));
@@ -72,6 +73,7 @@ const App = () => (
           <Route path="/privacy" element={<LegalTerms />} />
           <Route path="/licensing" element={<LicensingPage />} />
           <Route path="/quote-live/:id" element={<QuoteViewLive />} />
+            <Route path="/pitch/:id" element={<VisionPitchLive />} />
           <Route path="/student-onboarding" element={<StudentOnboarding />} />
           <Route path="/book/:slug" element={<BookingLive />} />
           <Route path="/portfolio/:id" element={<PortfolioGallery />} />
