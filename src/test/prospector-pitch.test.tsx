@@ -194,11 +194,13 @@ it("opens the existing Prospector visualizer from the listing gallery and attach
   const image = "data:image/png;base64,bW9ja3Vw";
   test.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
     if (url === "/api/places-search") return { json: async () => ({ places: [{ ...branches[0], photos }, branches[1]] }) };
-    if (url === "/api/vision-pitch" && JSON.parse(String(options?.body)).action === "photo") {
-      return { ok: true, blob: async () => new Blob(["reference"], { type: "image/jpeg" }) };
+    if (url === "/api/vision-pitch") {
+      if (JSON.parse(String(options?.body)).action === "photo") {
+        return { ok: true, blob: async () => new Blob(["reference"], { type: "image/jpeg" }) };
+      }
+      return { ok: true, json: async () => ({ image }) };
     }
     if (url.startsWith("/api/places-photo?") && url.includes("base64=true")) return { json: async () => ({ image }) };
-    if (url === "/api/visualize") return { json: async () => ({ image }) };
     throw new Error(`Unexpected API call: ${url}`);
   });
 
@@ -221,6 +223,7 @@ it("opens the existing Prospector visualizer from the listing gallery and attach
   expect(budgets[1]).toHaveValue("$7,000");
   fireEvent.click(within(pitch).getByRole("button", { name: "Open Prospector visualizer" }));
   original = screen.getByRole("dialog", { name: "Epoxy Visualization Simulator" });
+  fireEvent.change(within(original).getByPlaceholderText(/Highly reflective finish/), { target: { value: "Leave the walls untouched." } });
   fireEvent.click(within(original).getByRole("button", { name: "Simulate Epoxy Floor" }));
   fireEvent.click(await within(original).findByRole("button", { name: "Continue to Vision Pitch" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -237,6 +240,9 @@ it("opens the existing Prospector visualizer from the listing gallery and attach
   expect(within(deck).queryByRole("img", { name: "Existing floor" })).not.toBeInTheDocument();
   expect(test.fetch.mock.calls.map(([url]) => url)).toEqual([
     "/api/places-search", "/api/vision-pitch", "/api/vision-pitch",
-    `/api/places-photo?name=${encodeURIComponent(photos[1].name)}&base64=true`, "/api/visualize",
+    `/api/places-photo?name=${encodeURIComponent(photos[1].name)}&base64=true`, "/api/vision-pitch",
   ]);
+  const renderRequest = test.fetch.mock.calls.at(-1)?.[1];
+  expect(renderRequest.headers.Authorization).toBe("Bearer owner-token");
+  expect(JSON.parse(renderRequest.body)).toMatchObject({ action: "render", customNotes: "Leave the walls untouched." });
 }, 10000);

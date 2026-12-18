@@ -30,6 +30,7 @@ import CalendarManager from "./CalendarManager";
 import { supabase } from "@/lib/supabase";
 import type { ProspectorPitchTarget } from "../../components/admin/ProspectorPitch";
 import type { ProspectorBusiness } from "../../lib/placesSearch";
+import { generateFloorVisualization } from "../../lib/floorVisualizer";
 
 const ProspectorPitch = lazy(() => import("../../components/admin/ProspectorPitch"));
 const comparableName = (value: string) => value.trim().toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -388,6 +389,12 @@ export default function Autopilot() {
       }
 
       const rawBase64 = proxyData.image.split(',')[1];
+
+      if (isPitchOwner) {
+        setVisualizedImage(await generateFloorVisualization(rawBase64, selectedStyle.id, selectedColor, customNotes.trim() || undefined));
+        toast({ title: "Visualization Ready!" });
+        return;
+      }
 
       // Step 2: Request the AI visualizer
       const vizRes = await fetch('/api/visualize', {
@@ -1071,6 +1078,7 @@ export default function Autopilot() {
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">Custom Render Directives</label>
                     <textarea 
                       value={customNotes}
+                      maxLength={800}
                       onChange={(e) => setCustomNotes(e.target.value)}
                       placeholder="e.g. 'Highly reflective finish' or 'Clean up dirt on borders'"
                       rows={2}

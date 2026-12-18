@@ -29,10 +29,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           !finishes.has(body.coatingStyle) || typeof body.colorDescription !== 'string' || body.colorDescription.length > 160) {
         return res.status(400).json({ error: 'A photo, finish, and color are required.' });
       }
+      if (body.customNotes !== undefined && (typeof body.customNotes !== 'string' || body.customNotes.length > 800)) {
+        return res.status(400).json({ error: 'Keep custom render directives to 800 characters or fewer.' });
+      }
       if (!process.env.OPENAI_API_KEY) return res.status(503).json({ error: 'The renderer is not configured.' });
-      req.body = { imageBase64: body.imageBase64, coatingStyle: body.coatingStyle, colorDescription: body.colorDescription };
-      const { default: render } = await import('./visualize.js');
-      return await render(req, res);
+      req.body = { imageBase64: body.imageBase64, coatingStyle: body.coatingStyle, colorDescription: body.colorDescription,
+        ...(body.customNotes?.trim() ? { customNotes: body.customNotes.trim() } : {}) };
+      const { renderVisionPitch } = await import('./visualize.js');
+      return await renderVisionPitch(req, res);
     }
 
     const mapsKey = process.env.GOOGLE_PLACES_API_KEY;

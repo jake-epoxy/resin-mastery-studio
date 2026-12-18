@@ -6,7 +6,18 @@ const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+const OWNER_IMAGE_MODEL = "gpt-image-2.6-sunburst";
+
+export default function handler(req: VercelRequest, res: VercelResponse) {
+  return visualize(req, res, "gpt-image-1");
+}
+
+// The Vision Pitch route verifies owner access before calling this renderer.
+export function renderVisionPitch(req: VercelRequest, res: VercelResponse) {
+  return visualize(req, res, OWNER_IMAGE_MODEL, "medium");
+}
+
+async function visualize(req: VercelRequest, res: VercelResponse, model: string, quality?: "medium") {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -33,24 +44,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const floorDesc = coatingStyle === 'custom' ? colorDescription : getFloorDesc(coatingStyle, colorDescription);
 
-    // Convert base64 to a Buffer that OpenAI SDK can consume
-    const imageBuffer = Buffer.from(imageBase64, 'base64');
-
     let prompt = `Replace ONLY the concrete floor/ground surface in this photo with ${floorDesc}. Keep everything else in the photo exactly the same - same walls, same sky, same landscape, same camera angle, same lighting. Only change the floor surface material.`;
 
     if (customNotes) {
       prompt += ` Additional instructions: ${customNotes}`;
     }
 
-    console.log("Processing real AI Visualization...");
-    
-    // Load the original image and resize to 1024x1024 (OpenAI requirement)
     const originalImage = await Jimp.read(Buffer.from(imageBase64, 'base64'));
     originalImage.cover({ w: 1024, h: 1024 });
     const originalBuffer = await originalImage.getBuffer("image/png");
 
-    // Create a mask for DALL-E 2: Transparent areas indicate where to edit.
-    // We make the top 60% opaque (protect walls/sky) and bottom 40% transparent (target the floor)
+    // Keep the floor area of the mask transparent to guide edits toward it.
     const mask = new Jimp({ width: 1024, height: 1024, color: 0x00000000 }); // Fully transparent
     mask.scan(0, 0, 1024, Math.floor(1024 * 0.6), function (x, y, idx) {
        // Fill top 60% with opaque white
@@ -61,10 +65,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
     const maskBuffer = await mask.getBuffer("image/png");
 
-    console.log("Sending real request to OpenAI DALL-E 2...");
-
     const response = await openai.images.edit({
-      model: "gpt-image-1",
+      model,
+      ...(quality ? { quality } : {}),
       image: new File([originalBuffer], "image.png", { type: "image/png" }),
       mask: new File([maskBuffer], "mask.png", { type: "image/png" }),
       prompt: prompt,
@@ -72,13 +75,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       size: "1024x1024",
     });
 
-    console.log("OpenAI Response:", JSON.stringify(response).substring(0, 500)); // Log first 500 chars
-
     const url = response.data?.[0]?.url;
     const b64 = response.data?.[0]?.b64_json;
-    if (!url && !b64) throw new Error("No image returned from OpenAI: " + JSON.stringify(response).substring(0, 200));
-
-    console.log("DALL-E 2 edit successful!");
+    if (!url && !b64) throw new Error("No image returned from OpenAI.");
     
     let resultBase64 = b64;
     

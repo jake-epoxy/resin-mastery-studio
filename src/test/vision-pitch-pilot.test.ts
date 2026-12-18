@@ -5,7 +5,7 @@ import { normalizeVisionPitch, pitchImageUrl } from '../lib/visionPitch';
 
 const { getUser, render } = vi.hoisted(() => ({ getUser: vi.fn(), render: vi.fn() }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: { getUser } }) }));
-vi.mock('../../api/visualize.js', () => ({ default: render }));
+vi.mock('../../api/visualize.js', () => ({ renderVisionPitch: render }));
 
 async function request(body: Record<string, unknown>, authorization?: string) {
   const req = { method: 'POST', body, headers: { authorization } } as VercelRequest;
@@ -36,11 +36,13 @@ describe('owner-only Vision Pitch', () => {
   it('rejects anonymous and non-owner callers before using paid providers', async () => {
     const search = { action: 'find', query: "Chico's Tacos", location: 'El Paso' };
     expect((await request(search)).status).toHaveBeenCalledWith(401);
+    const imageEdit = { action: 'render', imageBase64: 'abcd', coatingStyle: 'solid-epoxy', colorDescription: 'Gray' };
+    expect((await request(imageEdit)).status).toHaveBeenCalledWith(401);
     getUser.mockResolvedValueOnce({
       data: { user: { email: 'other@example.com', email_confirmed_at: 'confirmed' } },
       error: null,
     });
-    expect((await request({ ...search, email: 'jakeflowers222@gmail.com' }, 'Bearer other')).status).toHaveBeenCalledWith(403);
+    expect((await request({ ...imageEdit, email: 'jakeflowers222@gmail.com' }, 'Bearer other')).status).toHaveBeenCalledWith(403);
     expect(fetch).not.toHaveBeenCalled();
     expect(render).not.toHaveBeenCalled();
   });
@@ -66,9 +68,13 @@ describe('owner-only Vision Pitch', () => {
   it('validates approved upload render inputs before handing off to the existing visualizer', async () => {
     expect((await request({ action: 'render', imageBase64: 'abcd', coatingStyle: 'unknown', colorDescription: 'Gray' }, 'Bearer owner')).status)
       .toHaveBeenCalledWith(400);
-    await request({ action: 'render', imageBase64: 'abcd', coatingStyle: 'solid-epoxy', colorDescription: 'Gray' }, 'Bearer owner');
+    const body = { action: 'render', imageBase64: 'abcd', coatingStyle: 'solid-epoxy', colorDescription: 'Gray' };
+    expect((await request({ ...body, customNotes: 'x'.repeat(801) }, 'Bearer owner')).status).toHaveBeenCalledWith(400);
+    await request({ ...body, customNotes: ' Keep the doorway intact. ', model: 'ignored' }, 'Bearer owner');
     expect(render).toHaveBeenCalledTimes(1);
-    expect(render.mock.calls[0][0].body).toEqual({ imageBase64: 'abcd', coatingStyle: 'solid-epoxy', colorDescription: 'Gray' });
+    expect(render.mock.calls[0][0].body).toEqual({
+      imageBase64: 'abcd', coatingStyle: 'solid-epoxy', colorDescription: 'Gray', customNotes: 'Keep the doorway intact.',
+    });
   });
 
   it('allows local image previews only when rendering the private deck', () => {

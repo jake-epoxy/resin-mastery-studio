@@ -44,7 +44,7 @@ export function floorMockupFile(image: string, name: string) {
   return new File([bytes], `${name}.${extension}`, { type });
 }
 
-export async function generateFloorVisualization(imageBase64: string, coatingStyle: string, colorDescription: string) {
+export async function generateFloorVisualization(imageBase64: string, coatingStyle: string, colorDescription: string, customNotes?: string) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error("Sign in again to render a mockup.");
@@ -52,7 +52,7 @@ export async function generateFloorVisualization(imageBase64: string, coatingSty
   const response = await fetch("/api/vision-pitch", {
     method: "POST",
     headers,
-    body: JSON.stringify({ action: "render", imageBase64, coatingStyle, colorDescription }),
+    body: JSON.stringify({ action: "render", imageBase64, coatingStyle, colorDescription, customNotes }),
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || typeof data?.image !== "string" || !/^data:image\/(?:png|jpeg|webp);base64,/.test(data.image)) {
