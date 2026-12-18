@@ -35,6 +35,15 @@ export function prepareFloorPhoto(file: File) {
   });
 }
 
+export function floorMockupFile(image: string, name: string) {
+  const match = /^data:(image\/(png|jpeg|webp));base64,([a-z0-9+/=]+)$/i.exec(image);
+  if (!match) throw new Error("The mockup could not be saved. Generate another preview and try again.");
+  const [, type, extension, data] = match;
+  if (data.length > Math.ceil(10 * 1024 * 1024 / 3) * 4) throw new Error("The mockup is larger than 10 MB.");
+  const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0));
+  return new File([bytes], `${name}.${extension}`, { type });
+}
+
 export async function generateFloorVisualization(imageBase64: string, coatingStyle: string, colorDescription: string) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const { data: { session } } = await supabase.auth.getSession();

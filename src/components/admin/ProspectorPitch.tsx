@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Eye, MapPin, Pencil } from "lucide-react";
 import VisionPitchDeck from "../VisionPitchDeck";
 import VisionPitchFields from "./VisionPitchFields";
+import type { ProspectorBusiness } from "../../lib/placesSearch";
 import { emptyPitchOption, emptyVisionPitch, type VisionPitchDetails } from "../../lib/visionPitch";
 
 export interface ProspectorPitchTarget {
   id: string;
   initialName: string;
-  listingName?: string;
-  listingAddress?: string;
+  listing?: ProspectorBusiness;
+  photoIndex?: number;
 }
 
 function initialDetails(): VisionPitchDetails {
@@ -21,11 +22,13 @@ function initialDetails(): VisionPitchDetails {
   };
 }
 
-export default function ProspectorPitch({ target, active, onBack, onEdit }: {
+export default function ProspectorPitch({ target, active, onBack, onEdit, onOpenVisualizer, prospectorMockup }: {
   target: ProspectorPitchTarget;
   active: boolean;
   onBack: () => void;
   onEdit: () => void;
+  onOpenVisualizer: (photoName: string) => void;
+  prospectorMockup?: string;
 }) {
   const [business, setBusiness] = useState(target.initialName);
   const [details, setDetails] = useState(initialDetails);
@@ -75,9 +78,9 @@ export default function ProspectorPitch({ target, active, onBack, onEdit }: {
               <span aria-hidden="true" className="h-px w-5 bg-current" /> Pitch Studio
             </p>
             <h1 id="prospector-pitch-title" ref={heading} tabIndex={-1} className="text-3xl font-bold leading-tight text-white focus:outline-none">Vision Pitch</h1>
-            {target.listingName && <p className="mt-2 break-words text-sm font-semibold text-white/90">{target.listingName}</p>}
-            {target.listingAddress && <p className="mt-1 flex items-start gap-1.5 text-xs text-[#a8b8b8]">
-              <MapPin size={13} className="shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{target.listingAddress}</span>
+            {target.listing?.displayName?.text && <p className="mt-2 break-words text-sm font-semibold text-white/90">{target.listing.displayName.text}</p>}
+            {target.listing?.formattedAddress && <p className="mt-1 flex items-start gap-1.5 text-xs text-[#a8b8b8]">
+              <MapPin size={13} className="shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{target.listing.formattedAddress}</span>
             </p>}
           </div>
           <div role="group" aria-label="Pitch view" className="flex min-w-0 shrink-0 rounded-lg border border-white/15 bg-[#0a0e0d] p-1">
@@ -102,7 +105,9 @@ export default function ProspectorPitch({ target, active, onBack, onEdit }: {
       </header>
       <div hidden={showPreview}>
         <VisionPitchFields details={details} setDetails={updateDetails} upload={addImage} onBusyChange={setBusy}
-          business={business} setBusiness={value => { onEdit(); setBusiness(value); }} />
+          business={business} setBusiness={value => { onEdit(); setBusiness(value); }}
+          listing={target.listing} photoIndex={target.photoIndex} onOpenVisualizer={onOpenVisualizer}
+          prospectorMockup={prospectorMockup} />
       </div>
       {showPreview && <div className="mt-5 overflow-hidden rounded-lg border border-white/15">
         <VisionPitchDeck brand="Jake Epoxy" clientName={business}

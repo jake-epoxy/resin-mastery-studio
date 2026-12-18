@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Camera, Check, ImagePlus, Layers3, Loader2, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { COATING_STYLES, generateFloorVisualization, prepareFloorPhoto } from "../../lib/floorVisualizer";
+import { COATING_STYLES, floorMockupFile, generateFloorVisualization, prepareFloorPhoto } from "../../lib/floorVisualizer";
 
 interface Props {
   optionNumber: number;
@@ -36,16 +36,6 @@ function ImagePanel({ title, url, alt, empty, proposed = false }: {
       </div>
     </figure>
   );
-}
-
-function asFile(image: string, number: number) {
-  const [header, data] = image.split(",", 2);
-  const type = header.slice(5, -7);
-  const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0));
-  if (!bytes.length || bytes.length > 10 * 1024 * 1024) {
-    throw new Error("The mockup could not be saved. Generate another preview and try again.");
-  }
-  return new File([bytes], `option-${number}.${type.split("/")[1]}`, { type });
 }
 
 export default function PitchMockupDialog({
@@ -165,7 +155,7 @@ export default function PitchMockupDialog({
             {operation === "render" ? "Rendering..." : "Generate mockup"}
           </button>
           <button type="button" disabled={!draft || busy} onClick={() => void run("attach", async () => {
-            await onAttach(asFile(draft, optionNumber));
+            await onAttach(floorMockupFile(draft, `option-${optionNumber}`));
             onClose();
           })} className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#abdcfa] px-3 text-xs font-bold text-[#10202b] transition-colors hover:bg-[#caeaff] disabled:opacity-50">
             <Check size={15} /> {operation === "attach" ? "Attaching..." : "Use this mockup"}

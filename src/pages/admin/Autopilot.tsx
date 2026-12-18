@@ -29,6 +29,7 @@ import { useToast } from "@/components/ui/use-toast";
 import CalendarManager from "./CalendarManager";
 import { supabase } from "@/lib/supabase";
 import type { ProspectorPitchTarget } from "../../components/admin/ProspectorPitch";
+import type { ProspectorBusiness } from "../../lib/placesSearch";
 
 const ProspectorPitch = lazy(() => import("../../components/admin/ProspectorPitch"));
 const comparableName = (value: string) => value.trim().toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -57,27 +58,7 @@ const COATING_STYLES = [
   { id: 'solid-epoxy', name: 'Solid Color Epoxy', description: 'Sleek single color gloss', colors: ['Medium Gray', 'Light Gray', 'White'] },
 ];
 
-interface BusinessPhoto {
-  name: string;
-  widthPx: number;
-  heightPx: number;
-}
-
-interface Business {
-  id: string;
-  displayName?: {
-    text: string;
-    languageCode: string;
-  };
-  formattedAddress?: string;
-  rating?: number;
-  websiteUri?: string;
-  nationalPhoneNumber?: string;
-  primaryTypeDisplayName?: {
-    text: string;
-  };
-  photos?: BusinessPhoto[];
-}
+type Business = ProspectorBusiness;
 
 export default function Autopilot() {
   const { toast } = useToast();
@@ -116,27 +97,32 @@ export default function Autopilot() {
   const [pitchTarget, setPitchTarget] = useState<ProspectorPitchTarget | null>(null);
   const [pitchOpen, setPitchOpen] = useState(false);
   const [pitchEdited, setPitchEdited] = useState(false);
+  const [pitchMockup, setPitchMockup] = useState<{ businessId: string; image: string } | null>(null);
   const pitchOpener = useRef<HTMLButtonElement | null>(null);
+  const returnToPitch = useRef(false);
+  const visualizerOpener = useRef<HTMLButtonElement | null>(null);
 
   function openPitch(next: ProspectorPitchTarget, opener: HTMLButtonElement) {
-    if (!isPitchOwner) return;
+    if (!isPitchOwner) return false;
     if (pitchTarget?.id !== next.id) {
-      if (pitchEdited && !window.confirm("Replace your current pitch draft? Its edits will be lost.")) return;
+      if (pitchEdited && !window.confirm("Replace your current pitch draft? Its edits will be lost.")) return false;
       setPitchTarget(next);
       setPitchEdited(false);
+      setPitchMockup(null);
     }
     pitchOpener.current = opener;
     setPitchOpen(true);
+    return true;
   }
 
   function openListingPitch(business: Business, opener: HTMLButtonElement) {
     const name = business.displayName?.text || "";
     const typed = comparableName(pitchQuery);
-    openPitch({
+    return openPitch({
       id: business.id,
       initialName: typed && typed === comparableName(name) ? pitchQuery.trim().slice(0, 120) : "",
-      listingName: name,
-      listingAddress: business.formattedAddress,
+      listing: business,
+      photoIndex: carouselIndex[business.id] || 0,
     }, opener);
   }
 
@@ -354,7 +340,8 @@ export default function Autopilot() {
   };
 
   // Triggering the Visualizer Pop-up
-  const openVisualizer = (biz: Business, photoName: string) => {
+  const openVisualizer = (biz: Business, photoName: string, opener?: HTMLButtonElement) => {
+    visualizerOpener.current = opener ?? null;
     setSelectedBiz(biz);
     setSelectedPhotoName(photoName);
     setSelectedStyle(COATING_STYLES[0]);
@@ -363,6 +350,28 @@ export default function Autopilot() {
     setCustomNotes("");
     setIsVisualizing(false);
   };
+
+  function openPitchVisualizer(photoName: string) {
+    const listing = pitchTarget?.listing;
+    if (!isPitchOwner || !listing?.photos?.some(photo => photo.name === photoName)) return;
+    returnToPitch.current = true;
+    setPitchOpen(false);
+    openVisualizer(listing, photoName);
+  }
+
+  function closeVisualizer() {
+    setSelectedBiz(null);
+    if (returnToPitch.current && isPitchOwner) setPitchOpen(true);
+    returnToPitch.current = false;
+  }
+
+  function continueWithMockup(opener: HTMLButtonElement) {
+    if (!isPitchOwner || !visualizedImage || !selectedBiz) return;
+    const backTarget = returnToPitch.current ? pitchOpener.current : visualizerOpener.current;
+    if (!openListingPitch(selectedBiz, backTarget ?? opener)) return;
+    setPitchMockup({ businessId: selectedBiz.id, image: visualizedImage });
+    closeVisualizer();
+  }
 
   const handleVisualize = async () => {
     if (!selectedPhotoName) return;
@@ -497,7 +506,8 @@ export default function Autopilot() {
       {isPitchOwner && pitchTarget && <div hidden={!pitchOpen}>
         <Suspense fallback={<p role="status" className="p-4 text-white/70">Opening pitch...</p>}>
           <ProspectorPitch key={pitchTarget.id} target={pitchTarget} active={pitchOpen} onBack={backToResults}
-            onEdit={() => setPitchEdited(true)} />
+            onEdit={() => setPitchEdited(true)} onOpenVisualizer={openPitchVisualizer}
+            prospectorMockup={pitchMockup?.businessId === pitchTarget.id ? pitchMockup.image : undefined} />
         </Suspense>
       </div>}
       <div hidden={Boolean(isPitchOwner && pitchOpen)}>
@@ -811,7 +821,7 @@ export default function Autopilot() {
                       {/* Visualizer Trigger Overlay */}
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
                         <button
-                          onClick={() => openVisualizer(biz, currentPhoto.name)}
+                          onClick={event => openVisualizer(biz, currentPhoto.name, event.currentTarget)}
                           className="px-4 py-2 bg-blue-500 text-white font-bold text-xs rounded-lg flex items-center gap-1.5 shadow-xl transition-all scale-95 group-hover:scale-100 hover:bg-blue-600 pointer-events-auto"
                         >
                           <Sparkles size={14} />
@@ -970,13 +980,15 @@ export default function Autopilot() {
           {/* Backdrop */}
           <div 
             className="absolute inset-0 bg-black/80 backdrop-blur-md" 
-            onClick={() => { if (!isVisualizing) setSelectedBiz(null); }}
+            onClick={() => { if (!isVisualizing) closeVisualizer(); }}
           />
 
           {/* Dialog Panel */}
-          <div className="relative z-10 bg-[#0a0a0a] border border-white/10 rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 flex flex-col">
+          <div role="dialog" aria-label="Epoxy Visualization Simulator" className="relative z-10 bg-[#0a0a0a] border border-white/10 rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 flex flex-col">
             <button 
-              onClick={() => setSelectedBiz(null)}
+              type="button"
+              aria-label="Close Prospector visualizer"
+              onClick={closeVisualizer}
               disabled={isVisualizing}
               className="absolute top-4 right-4 p-2 rounded-full hover:bg-white/5 text-white/50 hover:text-white transition-colors"
             >
@@ -1108,7 +1120,13 @@ export default function Autopilot() {
                         <p className="text-white/50 text-xs">{selectedColor}</p>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isPitchOwner && (
+                          <button type="button" onClick={event => continueWithMockup(event.currentTarget)}
+                            className="w-full rounded-md bg-[#abdcfa] px-3 py-2.5 text-xs font-bold text-[#10202b] hover:bg-[#caeaff]">
+                            Continue to Vision Pitch
+                          </button>
+                        )}
                         <button
                           onClick={handleDownload}
                           className="flex-1 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5"

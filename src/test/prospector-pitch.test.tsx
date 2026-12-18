@@ -185,3 +185,58 @@ it("does not expose the new pitch controls to other accounts", async () => {
   expect(screen.queryByRole("button", { name: "Build Vision Pitch" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Pitch without a listing" })).not.toBeInTheDocument();
 });
+
+it("opens the existing Prospector visualizer from the listing gallery and attaches its result without another render", async () => {
+  const photos = [
+    { name: "places/alameda/photos/front", googleMapsUri: "https://www.google.com/maps", authorAttributions: [{ displayName: "Listing photographer" }] },
+    { name: "places/alameda/photos/interior" },
+  ];
+  const image = "data:image/png;base64,bW9ja3Vw";
+  test.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url === "/api/places-search") return { json: async () => ({ places: [{ ...branches[0], photos }, branches[1]] }) };
+    if (url === "/api/vision-pitch" && JSON.parse(String(options?.body)).action === "photo") {
+      return { ok: true, blob: async () => new Blob(["reference"], { type: "image/jpeg" }) };
+    }
+    if (url.startsWith("/api/places-photo?") && url.includes("base64=true")) return { json: async () => ({ image }) };
+    if (url === "/api/visualize") return { json: async () => ({ image }) };
+    throw new Error(`Unexpected API call: ${url}`);
+  });
+
+  renderProspector();
+  await findBranches();
+  fireEvent.click(screen.getAllByRole("button", { name: "Build Vision Pitch" })[0]);
+  const pitch = await screen.findByRole("region", { name: "Vision Pitch" });
+  expect(await within(pitch).findByText("Listing photographer")).toBeVisible();
+  expect(within(pitch).getByRole("link", { name: "Google Maps photo 1/2" })).toHaveAttribute("href", "https://www.google.com/maps");
+  const budgets = within(pitch).getAllByLabelText("Budget (optional)");
+  fireEvent.change(budgets[0], { target: { value: "$4,500" } });
+  fireEvent.change(budgets[1], { target: { value: "$7,000" } });
+  fireEvent.click(within(pitch).getByRole("button", { name: "Next listing photo" }));
+  await within(pitch).findByRole("img", { name: "Listing photo 2" });
+  fireEvent.click(within(pitch).getByRole("button", { name: "Open Prospector visualizer" }));
+  let original = screen.getByRole("dialog", { name: "Epoxy Visualization Simulator" });
+  expect(within(original).getByRole("img", { name: "Original" })).toHaveAttribute("src", expect.stringContaining(encodeURIComponent(photos[1].name)));
+  fireEvent.click(within(original).getByRole("button", { name: "Close Prospector visualizer" }));
+  expect(within(pitch).getByRole("img", { name: "Listing photo 2" })).toBeVisible();
+  expect(budgets[1]).toHaveValue("$7,000");
+  fireEvent.click(within(pitch).getByRole("button", { name: "Open Prospector visualizer" }));
+  original = screen.getByRole("dialog", { name: "Epoxy Visualization Simulator" });
+  fireEvent.click(within(original).getByRole("button", { name: "Simulate Epoxy Floor" }));
+  fireEvent.click(await within(original).findByRole("button", { name: "Continue to Vision Pitch" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(within(pitch).getByText("Prospector mockup ready")).toBeVisible();
+  expect(within(pitch).queryByAltText("Option 2 floor mockup")).not.toBeInTheDocument();
+  fireEvent.click(within(pitch).getByRole("button", { name: "Use Prospector mockup for option 2" }));
+  expect(await within(pitch).findByRole("img", { name: "Option 2 floor mockup" })).toBeVisible();
+  expect(within(pitch).queryByAltText("Option 1 floor mockup")).not.toBeInTheDocument();
+  expect(budgets[0]).toHaveValue("$4,500");
+  expect(budgets[1]).toHaveValue("$7,000");
+  fireEvent.click(within(pitch).getByRole("button", { name: "Preview deck" }));
+  const deck = within(pitch).getByRole("article");
+  expect(within(deck).getByRole("img", { name: "Expanded scope floor concept" })).toBeVisible();
+  expect(within(deck).queryByRole("img", { name: "Existing floor" })).not.toBeInTheDocument();
+  expect(test.fetch.mock.calls.map(([url]) => url)).toEqual([
+    "/api/places-search", "/api/vision-pitch", "/api/vision-pitch",
+    `/api/places-photo?name=${encodeURIComponent(photos[1].name)}&base64=true`, "/api/visualize",
+  ]);
+}, 10000);

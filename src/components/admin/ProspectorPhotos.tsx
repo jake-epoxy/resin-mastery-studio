@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Image, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Image, Loader2, Sparkles } from "lucide-react";
 import { fetchProspectorPhoto, safeBusinessUrl, type ProspectorBusiness } from "../../lib/placesSearch";
 
-export default function ProspectorPhotos({ business, loadFirst = false }: { business: ProspectorBusiness; loadFirst?: boolean }) {
-  const [index, setIndex] = useState(0);
+export default function ProspectorPhotos({ business, loadFirst = false, initialIndex = 0, onOpenVisualizer }: {
+  business: ProspectorBusiness;
+  loadFirst?: boolean;
+  initialIndex?: number;
+  onOpenVisualizer?: (photoName: string) => void;
+}) {
+  const [index, setIndex] = useState(initialIndex);
   const [opened, setOpened] = useState(loadFirst);
   const count = business.photos?.length || 0;
   const photo = business.photos?.[index % count];
@@ -34,7 +39,7 @@ export default function ProspectorPhotos({ business, loadFirst = false }: { busi
     setIndex(i => (i + count + delta) % count);
   };
   return (
-    <div className="min-w-0 overflow-hidden border-b border-white/10 bg-black/25">
+    <div className="min-w-0 overflow-hidden rounded-lg border border-white/10 bg-black/25">
       <div className="relative flex aspect-video items-center justify-center bg-black/40">
         {photo && !opened ? <button type="button" onClick={() => setOpened(true)}
           className="flex items-center gap-2 rounded-md border border-white/20 px-3 py-2 text-sm text-white">
@@ -58,6 +63,12 @@ export default function ProspectorPhotos({ business, loadFirst = false }: { busi
           return url ? <a key={i} href={url} target="_blank" rel="noreferrer" className="break-words underline">{author.displayName}</a> :
             <span key={i} className="break-words">{author.displayName}</span>;
         })}
+      </div>}
+      {photo && opened && shown?.url && onOpenVisualizer && <div className="border-t border-white/10 p-2">
+        <button type="button" onClick={() => onOpenVisualizer(photo.name)}
+          className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#abdcfa] px-3 py-2 text-left text-xs font-bold text-[#10202b] hover:bg-[#caeaff]">
+          <Sparkles size={15} className="shrink-0" /> Open Prospector visualizer
+        </button>
       </div>}
     </div>
   );

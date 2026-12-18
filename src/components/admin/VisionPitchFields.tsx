@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Camera, Check, ImagePlus, Layers3, Plus, Sparkles, X } from "lucide-react";
 import { emptyPitchOption, type PitchOption, type VisionPitchDetails } from "../../lib/visionPitch";
+import { floorMockupFile } from "../../lib/floorVisualizer";
+import type { ProspectorBusiness } from "../../lib/placesSearch";
 import PitchMockupDialog from "./PitchMockupDialog";
+import ProspectorPhotos from "./ProspectorPhotos";
 
 const inputStyle = "w-full min-w-0 rounded-md border border-white/15 bg-[#0c1110] px-3 py-2.5 text-sm font-medium text-white placeholder:text-[#83938e] focus:border-[#a6dbc6] focus:outline-none focus:ring-1 focus:ring-[#a6dbc6]";
 const fieldStyle = "grid min-w-0 content-start gap-2 text-xs font-semibold text-[#ccd7d3]";
@@ -41,10 +44,17 @@ interface VisionPitchFieldsProps {
   setDetails: React.Dispatch<React.SetStateAction<VisionPitchDetails>>;
   upload: (file: File) => Promise<string | null>;
   onBusyChange: (busy: boolean) => void;
+  listing?: ProspectorBusiness;
+  photoIndex?: number;
+  onOpenVisualizer?: (photoName: string) => void;
+  prospectorMockup?: string;
   sampleMode?: boolean;
 }
 
-export default function VisionPitchFields({ business, setBusiness, details, setDetails, upload, onBusyChange, sampleMode = false }: VisionPitchFieldsProps) {
+export default function VisionPitchFields({
+  business, setBusiness, details, setDetails, upload, onBusyChange,
+  listing, photoIndex, onOpenVisualizer, prospectorMockup, sampleMode = false,
+}: VisionPitchFieldsProps) {
   const [uploading, setUploading] = useState(false);
   const [mockup, setMockup] = useState<{ index: number; opener: HTMLButtonElement } | null>(null);
   const [source, setSource] = useState<{ file: File; url: string } | null>(null);
@@ -53,6 +63,7 @@ export default function VisionPitchFields({ business, setBusiness, details, setD
   const busy = uploading || mockup !== null;
   const activeOption = mockup ? details.options[mockup.index] : undefined;
   const sourceFile = source?.url === details.existingImageUrl ? source?.file : undefined;
+  const hasListingPhotos = Boolean(listing?.photos?.length);
   const patch = (values: Partial<VisionPitchDetails>) => setDetails(old => ({ ...old, ...values }));
   const optionPatch = (index: number, values: Partial<PitchOption>) =>
     setDetails(old => ({ ...old, options: old.options.map((option, i) => i === index ? { ...option, ...values } : option) }));
@@ -116,13 +127,15 @@ export default function VisionPitchFields({ business, setBusiness, details, setD
                 className={inputStyle} />
             </label>
           </div>
-          <div className="min-w-0">
-            <figure className="relative mb-3 grid aspect-video place-items-center overflow-hidden rounded-lg border border-white/15 bg-[#161e1c]">
+          <div className="min-w-0 space-y-3">
+            {listing && hasListingPhotos && <ProspectorPhotos business={listing} loadFirst initialIndex={photoIndex}
+              onOpenVisualizer={busy || sampleMode ? undefined : onOpenVisualizer} />}
+            {(!hasListingPhotos || details.existingImageUrl) && <figure className="relative grid aspect-video place-items-center overflow-hidden rounded-lg border border-white/15 bg-[#161e1c]">
               {details.existingImageUrl ? <img src={details.existingImageUrl} alt="Existing floor photo" className="absolute inset-0 size-full object-contain" />
                 : <Camera size={36} strokeWidth={1.25} aria-hidden="true" className="text-[#92b1a5]" />}
               <figcaption className="absolute bottom-2 left-2 right-2 w-fit max-w-[calc(100%-1rem)] break-words rounded bg-[#0b100f]/90 px-2 py-1 text-xs font-semibold text-white/90">Original floor</figcaption>
-            </figure>
-            <PhotoActions label="Upload existing floor photo" value={details.existingImageUrl} busy={busy}
+            </figure>}
+            <PhotoActions label={hasListingPhotos ? "Upload a different site photo" : "Upload existing floor photo"} value={details.existingImageUrl} busy={busy}
               onUpload={file => void uploadPhoto(() => saveOriginal(file))}
               onRemove={() => {
                 setPhotoPermission(false);
@@ -145,6 +158,9 @@ export default function VisionPitchFields({ business, setBusiness, details, setD
             <Plus size={16} /> Add option
           </button>
         </div>
+        {prospectorMockup && <p role="status" className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#a6dbc6]">
+          <Check size={16} className="shrink-0" /> Prospector mockup ready
+        </p>}
         {details.options.length === 0 && <p className="border-y border-dashed border-white/15 py-5 text-sm text-white/65">No scope options yet.</p>}
         <div className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))] items-stretch gap-4">
         {details.options.map((option, index) => (
@@ -175,7 +191,16 @@ export default function VisionPitchFields({ business, setBusiness, details, setD
                   No mockup attached
                 </div>}
             </div>
-            <div className="border-b border-white/10 px-3.5 py-2 sm:px-4">
+            <div className="flex flex-wrap gap-2 border-b border-white/10 px-3.5 py-2 sm:px-4">
+              {prospectorMockup && <button type="button" disabled={busy}
+                aria-label={`Use Prospector mockup for option ${index + 1}`}
+                onClick={() => void uploadPhoto(async () => {
+                  const file = floorMockupFile(prospectorMockup, `prospector-option-${index + 1}`);
+                  optionPatch(index, { imageUrl: await saveImage(file) });
+                })}
+                className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#a6dbc6]/40 px-3 py-2 text-left text-xs font-semibold text-[#c8f1de] hover:bg-white/5 disabled:opacity-50">
+                <Check size={15} className="shrink-0" /> Use Prospector mockup
+              </button>}
               <PhotoActions label={`Upload option ${index + 1} concept`} value={option.imageUrl} busy={busy}
                 onUpload={file => void uploadPhoto(async () => optionPatch(index, { imageUrl: await saveImage(file) }))}
                 onRemove={() => optionPatch(index, { imageUrl: "" })} />
