@@ -144,7 +144,7 @@ it("leaves the attached mockup and price alone when a generated preview is cance
     target: { files: [new File(["existing render"], "original.png", { type: "image/png" })] },
   });
   await within(pitch).findByRole("img", { name: "Option 1 floor mockup" });
-  fireEvent.click(within(pitch).getByRole("button", { name: "Create mockup for option 1" }));
+  fireEvent.click(within(pitch).getByRole("button", { name: "Replace mockup for option 1" }));
   const dialog = screen.getByRole("dialog", { name: "Create mockup" });
   expect(within(dialog).getByRole("img", { name: "Currently attached mockup" })).toHaveAttribute("src", expect.stringContaining("/pitch-1"));
   fireEvent.change(within(dialog).getByLabelText("Upload floor photo"), {
@@ -157,7 +157,7 @@ it("leaves the attached mockup and price alone when a generated preview is cance
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(within(pitch).getByRole("img", { name: "Option 1 floor mockup" })).toHaveAttribute("src", expect.stringContaining("/pitch-1"));
   expect(price).toHaveValue("$4,500");
-  expect(within(pitch).getByRole("button", { name: "Create mockup for option 1" })).toHaveFocus();
+  expect(within(pitch).getByRole("button", { name: "Replace mockup for option 1" })).toHaveFocus();
 });
 
 it("protects the edited draft when switching branches and clears it only after confirmation", async () => {
@@ -186,7 +186,7 @@ it("does not expose the new pitch controls to other accounts", async () => {
   expect(screen.queryByRole("button", { name: "Pitch without a listing" })).not.toBeInTheDocument();
 });
 
-it("opens the existing Prospector visualizer from the listing gallery and attaches its result without another render", async () => {
+it("attaches the completed render and keeps the original simulator docked for another option", async () => {
   const photos = [
     { name: "places/alameda/photos/front", googleMapsUri: "https://www.google.com/maps", authorAttributions: [{ displayName: "Listing photographer" }] },
     { name: "places/alameda/photos/interior" },
@@ -206,8 +206,19 @@ it("opens the existing Prospector visualizer from the listing gallery and attach
 
   renderProspector();
   await findBranches();
-  fireEvent.click(screen.getAllByRole("button", { name: "Build Vision Pitch" })[0]);
-  const pitch = await screen.findByRole("region", { name: "Vision Pitch" });
+  fireEvent.click(screen.getByRole("button", { name: "Visualize Epoxy" }));
+  let original = screen.getByRole("dialog", { name: "Epoxy Visualization Simulator" });
+  fireEvent.click(within(original).getByRole("button", { name: "Simulate Epoxy Floor" }));
+  fireEvent.click(await within(original).findByRole("button", { name: "Add mockup to Vision Pitch" }));
+  const pitch = await screen.findByRole("region", { name: "Vision Pitch" }, { timeout: 3000 });
+  const firstMockup = within(pitch).getByRole("img", { name: "Option 1 floor mockup" }).getAttribute("src");
+  let dock = within(pitch).getByRole("complementary", { name: "Prospector visualizer" });
+  expect(within(dock).getByRole("img", { name: "Rendered result" })).toBeVisible();
+  expect(within(dock).getByText("Mockup transferred to pitch")).toBeVisible();
+  expect(within(dock).queryByRole("button", { name: /Add mockup/ })).not.toBeInTheDocument();
+  expect(within(pitch).getByText("1 of 2 mockups attached")).toBeVisible();
+  expect(within(pitch).queryByRole("button", { name: /Use Prospector mockup/ })).not.toBeInTheDocument();
+  expect(within(pitch).queryByLabelText(/Upload/)).not.toBeInTheDocument();
   expect(await within(pitch).findByText("Listing photographer")).toBeVisible();
   expect(within(pitch).getByRole("link", { name: "Google Maps photo 1/2" })).toHaveAttribute("href", "https://www.google.com/maps");
   const budgets = within(pitch).getAllByLabelText("Budget (optional)");
@@ -216,22 +227,23 @@ it("opens the existing Prospector visualizer from the listing gallery and attach
   fireEvent.click(within(pitch).getByRole("button", { name: "Next listing photo" }));
   await within(pitch).findByRole("img", { name: "Listing photo 2" });
   fireEvent.click(within(pitch).getByRole("button", { name: "Open Prospector visualizer" }));
-  let original = screen.getByRole("dialog", { name: "Epoxy Visualization Simulator" });
-  expect(within(original).getByRole("img", { name: "Original" })).toHaveAttribute("src", expect.stringContaining(encodeURIComponent(photos[1].name)));
-  fireEvent.click(within(original).getByRole("button", { name: "Close Prospector visualizer" }));
+  dock = within(pitch).getByRole("complementary", { name: "Prospector visualizer" });
+  expect(within(dock).getByRole("img", { name: "Original" })).toHaveAttribute("src", expect.stringContaining(encodeURIComponent(photos[1].name)));
+  fireEvent.click(within(dock).getByRole("button", { name: "Close Prospector visualizer" }));
   expect(within(pitch).getByRole("img", { name: "Listing photo 2" })).toBeVisible();
   expect(budgets[1]).toHaveValue("$7,000");
-  fireEvent.click(within(pitch).getByRole("button", { name: "Open Prospector visualizer" }));
-  original = screen.getByRole("dialog", { name: "Epoxy Visualization Simulator" });
-  fireEvent.change(within(original).getByPlaceholderText(/Highly reflective finish/), { target: { value: "Leave the walls untouched." } });
-  fireEvent.click(within(original).getByRole("button", { name: "Simulate Epoxy Floor" }));
-  fireEvent.click(await within(original).findByRole("button", { name: "Continue to Vision Pitch" }));
+  fireEvent.click(within(pitch).getByRole("button", { name: "Create mockup for option 2" }));
+  dock = within(pitch).getByRole("complementary", { name: "Prospector visualizer" });
+  expect(within(dock).getByRole("img", { name: "Original" })).toHaveAttribute("src", expect.stringContaining(encodeURIComponent(photos[1].name)));
+  expect(within(dock).getByRole("combobox", { name: "Pitch option" })).toHaveValue("1");
+  fireEvent.change(within(dock).getByPlaceholderText(/Highly reflective finish/), { target: { value: "Leave the walls untouched." } });
+  fireEvent.click(within(dock).getByRole("button", { name: "Simulate Epoxy Floor" }));
+  fireEvent.click(await within(dock).findByRole("button", { name: "Add mockup to option 2" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(within(pitch).getByText("Prospector mockup ready")).toBeVisible();
-  expect(within(pitch).queryByAltText("Option 2 floor mockup")).not.toBeInTheDocument();
-  fireEvent.click(within(pitch).getByRole("button", { name: "Use Prospector mockup for option 2" }));
-  expect(await within(pitch).findByRole("img", { name: "Option 2 floor mockup" })).toBeVisible();
-  expect(within(pitch).queryByAltText("Option 1 floor mockup")).not.toBeInTheDocument();
+  expect(within(pitch).getByRole("img", { name: "Option 2 floor mockup" })).toBeVisible();
+  expect(within(pitch).getByRole("img", { name: "Option 1 floor mockup" })).toHaveAttribute("src", firstMockup);
+  expect(within(pitch).getByText("2 of 2 mockups attached")).toBeVisible();
+  expect(within(dock).getByRole("button", { name: "Simulate Epoxy Floor" })).toBeEnabled();
   expect(budgets[0]).toHaveValue("$4,500");
   expect(budgets[1]).toHaveValue("$7,000");
   fireEvent.click(within(pitch).getByRole("button", { name: "Preview deck" }));
@@ -239,7 +251,8 @@ it("opens the existing Prospector visualizer from the listing gallery and attach
   expect(within(deck).getByRole("img", { name: "Expanded scope floor concept" })).toBeVisible();
   expect(within(deck).queryByRole("img", { name: "Existing floor" })).not.toBeInTheDocument();
   expect(test.fetch.mock.calls.map(([url]) => url)).toEqual([
-    "/api/places-search", "/api/vision-pitch", "/api/vision-pitch",
+    "/api/places-search", `/api/places-photo?name=${encodeURIComponent(photos[0].name)}&base64=true`, "/api/vision-pitch",
+    "/api/vision-pitch", "/api/vision-pitch",
     `/api/places-photo?name=${encodeURIComponent(photos[1].name)}&base64=true`, "/api/vision-pitch",
   ]);
   const renderRequest = test.fetch.mock.calls.at(-1)?.[1];

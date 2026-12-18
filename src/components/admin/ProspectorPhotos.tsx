@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Image, Loader2, Sparkles } from "lucide-react";
 import { fetchProspectorPhoto, safeBusinessUrl, type ProspectorBusiness } from "../../lib/placesSearch";
 
-export default function ProspectorPhotos({ business, loadFirst = false, initialIndex = 0, onOpenVisualizer }: {
+export default function ProspectorPhotos({ business, loadFirst = false, initialIndex = 0, onOpenVisualizer, onPhotoChange }: {
   business: ProspectorBusiness;
   loadFirst?: boolean;
   initialIndex?: number;
   onOpenVisualizer?: (photoName: string) => void;
+  onPhotoChange?: (index: number) => void;
 }) {
   const [index, setIndex] = useState(initialIndex);
   const [opened, setOpened] = useState(loadFirst);
@@ -35,8 +36,10 @@ export default function ProspectorPhotos({ business, loadFirst = false, initialI
   const source = safeBusinessUrl(photo?.googleMapsUri || business.googleMapsUri);
   const shown = loaded?.name === name ? loaded : undefined;
   const move = (delta: number) => {
+    const next = (index + count + delta) % count;
     setLoaded(undefined);
-    setIndex(i => (i + count + delta) % count);
+    setIndex(next);
+    onPhotoChange?.(next);
   };
   return (
     <div className="min-w-0 overflow-hidden rounded-lg border border-white/10 bg-black/25">

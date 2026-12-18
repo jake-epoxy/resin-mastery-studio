@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { ArrowLeft, Eye, MapPin, Pencil } from "lucide-react";
 import VisionPitchDeck from "../VisionPitchDeck";
 import VisionPitchFields from "./VisionPitchFields";
 import type { ProspectorBusiness } from "../../lib/placesSearch";
-import { emptyPitchOption, emptyVisionPitch, type VisionPitchDetails } from "../../lib/visionPitch";
+import type { VisionPitchDetails } from "../../lib/visionPitch";
 
 export interface ProspectorPitchTarget {
   id: string;
@@ -12,51 +12,31 @@ export interface ProspectorPitchTarget {
   photoIndex?: number;
 }
 
-function initialDetails(): VisionPitchDetails {
-  return {
-    ...emptyVisionPitch(),
-    options: [
-      { ...emptyPitchOption(), title: "Priority areas" },
-      { ...emptyPitchOption(), title: "Expanded scope" },
-    ],
-  };
-}
-
-export default function ProspectorPitch({ target, active, onBack, onEdit, onOpenVisualizer, prospectorMockup }: {
+export default function ProspectorPitch({
+  target, active, onBack, onEdit, details, setDetails, upload, onOpenVisualizer, pendingMockup, onUsePendingMockup,
+  dockedSimulator, simulatorBusy, onRemoveOption,
+}: {
   target: ProspectorPitchTarget;
   active: boolean;
   onBack: () => void;
   onEdit: () => void;
-  onOpenVisualizer: (photoName: string) => void;
-  prospectorMockup?: string;
+  details: VisionPitchDetails;
+  setDetails: Dispatch<SetStateAction<VisionPitchDetails>>;
+  upload: (file: File) => Promise<string>;
+  onOpenVisualizer: (photoName: string, optionIndex?: number) => void;
+  pendingMockup: boolean;
+  onUsePendingMockup: (optionIndex: number) => void;
+  dockedSimulator?: ReactNode;
+  simulatorBusy: boolean;
+  onRemoveOption: (optionIndex: number) => void;
 }) {
   const [business, setBusiness] = useState(target.initialName);
-  const [details, setDetails] = useState(initialDetails);
   const [busy, setBusy] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const images = useRef(new Set<string>());
-  const mounted = useRef(false);
-
-  useEffect(() => {
-    mounted.current = true;
-    const urls = images.current;
-    return () => {
-      mounted.current = false;
-      for (const url of urls) URL.revokeObjectURL(url);
-      urls.clear();
-    };
-  }, []);
   useEffect(() => {
     if (active) heading.current?.focus();
   }, [active]);
-
-  async function addImage(file: File) {
-    if (!mounted.current) return null;
-    const url = URL.createObjectURL(file);
-    images.current.add(url);
-    return url;
-  }
 
   function updateDetails(update: React.SetStateAction<VisionPitchDetails>) {
     onEdit();
@@ -67,7 +47,7 @@ export default function ProspectorPitch({ target, active, onBack, onEdit, onOpen
   const control = "inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-semibold transition-colors sm:flex-none";
   return (
     <section aria-labelledby="prospector-pitch-title" className="mx-auto min-w-0 max-w-6xl">
-      <button type="button" onClick={onBack} disabled={busy}
+      <button type="button" onClick={onBack} disabled={busy || simulatorBusy}
         className="mb-3 inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[#a8b8b8] transition-colors hover:text-white disabled:opacity-50">
         <ArrowLeft size={16} /> Back to results
       </button>
@@ -88,7 +68,7 @@ export default function ProspectorPitch({ target, active, onBack, onEdit, onOpen
               className={`${control} ${!showPreview ? "bg-[#25322f] text-white" : "text-[#a8b8b8] hover:text-white"}`}>
               <Pencil size={15} className="shrink-0" /> Edit
             </button>
-            <button type="button" aria-pressed={showPreview} disabled={busy || !business.trim()} onClick={() => setShowPreview(true)}
+            <button type="button" aria-pressed={showPreview} disabled={busy || simulatorBusy || !business.trim()} onClick={() => setShowPreview(true)}
               className={`${control} ${showPreview ? "bg-[#25322f] text-white" : "bg-[#abdcfa] text-[#10202b] hover:bg-[#caeaff] disabled:opacity-50"}`}>
               <Eye size={16} className="shrink-0" /> Preview deck
             </button>
@@ -104,10 +84,19 @@ export default function ProspectorPitch({ target, active, onBack, onEdit, onOpen
         </div>
       </header>
       <div hidden={showPreview}>
-        <VisionPitchFields details={details} setDetails={updateDetails} upload={addImage} onBusyChange={setBusy}
-          business={business} setBusiness={value => { onEdit(); setBusiness(value); }}
-          listing={target.listing} photoIndex={target.photoIndex} onOpenVisualizer={onOpenVisualizer}
-          prospectorMockup={prospectorMockup} />
+        <div className={dockedSimulator ? "grid min-w-0 items-start gap-x-4 xl:grid-cols-[minmax(0,1fr)_minmax(21rem,0.47fr)]" : undefined}>
+          {dockedSimulator && <aside aria-label="Prospector visualizer"
+            className="relative mt-5 min-w-0 rounded-lg border border-white/15 bg-[#101614] p-3 sm:p-4 xl:sticky xl:top-4 xl:order-2 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto xl:overscroll-contain">
+            {dockedSimulator}
+          </aside>}
+          <div className="min-w-0">
+            <VisionPitchFields details={details} setDetails={updateDetails} upload={upload} onBusyChange={setBusy}
+              business={business} setBusiness={value => { onEdit(); setBusiness(value); }}
+              listing={target.listing} photoIndex={target.photoIndex} onOpenVisualizer={onOpenVisualizer}
+              pendingMockup={pendingMockup} onUsePendingMockup={onUsePendingMockup}
+              simulatorBusy={simulatorBusy} onRemoveOption={onRemoveOption} />
+          </div>
+        </div>
       </div>
       {showPreview && <div className="mt-5 overflow-hidden rounded-lg border border-white/15">
         <VisionPitchDeck brand="Jake Epoxy" clientName={business}

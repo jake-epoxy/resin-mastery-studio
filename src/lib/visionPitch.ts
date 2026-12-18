@@ -15,6 +15,7 @@ export interface VisionPitchDetails {
   nextStep: string;
 }
 
+export const MAX_PITCH_OPTIONS = 4;
 export const emptyPitchOption = (): PitchOption => ({ title: "", scope: "", budget: "", imageUrl: "" });
 export const emptyVisionPitch = (): VisionPitchDetails => ({
   area: "", squareFeet: "", condition: "", existingImageUrl: "", options: [], siteNotes: "", nextStep: "",
@@ -49,7 +50,7 @@ export function normalizeVisionPitch(value?: Partial<VisionPitchDetails> | null,
     squareFeet: /^[1-9]\d{0,8}$/.test(squareFeet) ? squareFeet : "",
     condition: trimText(value?.condition, 1500),
     existingImageUrl: pitchImageUrl(value?.existingImageUrl, localPreview),
-    options: Array.isArray(value?.options) ? value.options.slice(0, 4).flatMap((option) => {
+    options: Array.isArray(value?.options) ? value.options.slice(0, MAX_PITCH_OPTIONS).flatMap((option) => {
       const title = trimText(option?.title, 90);
       return title ? [{
         title,

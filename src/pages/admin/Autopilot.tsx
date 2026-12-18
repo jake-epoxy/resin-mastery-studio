@@ -30,7 +30,8 @@ import CalendarManager from "./CalendarManager";
 import { supabase } from "@/lib/supabase";
 import type { ProspectorPitchTarget } from "../../components/admin/ProspectorPitch";
 import type { ProspectorBusiness } from "../../lib/placesSearch";
-import { generateFloorVisualization } from "../../lib/floorVisualizer";
+import { floorMockupFile, generateFloorVisualization } from "../../lib/floorVisualizer";
+import { emptyPitchOption, emptyVisionPitch, MAX_PITCH_OPTIONS, type VisionPitchDetails } from "../../lib/visionPitch";
 
 const ProspectorPitch = lazy(() => import("../../components/admin/ProspectorPitch"));
 const comparableName = (value: string) => value.trim().toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -60,6 +61,17 @@ const COATING_STYLES = [
 ];
 
 type Business = ProspectorBusiness;
+type PitchRender = { image: string; optionIndex?: number };
+
+function initialPitchDetails(): VisionPitchDetails {
+  return {
+    ...emptyVisionPitch(),
+    options: [
+      { ...emptyPitchOption(), title: "Priority areas" },
+      { ...emptyPitchOption(), title: "Expanded scope" },
+    ],
+  };
+}
 
 export default function Autopilot() {
   const { toast } = useToast();
@@ -96,27 +108,82 @@ export default function Autopilot() {
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [pitchTarget, setPitchTarget] = useState<ProspectorPitchTarget | null>(null);
+  const [pitchDetails, setPitchDetails] = useState(initialPitchDetails);
   const [pitchOpen, setPitchOpen] = useState(false);
   const [pitchEdited, setPitchEdited] = useState(false);
-  const [pitchMockup, setPitchMockup] = useState<{ businessId: string; image: string } | null>(null);
+  const [pendingMockup, setPendingMockup] = useState("");
+  const [renderOption, setRenderOption] = useState<number>();
+  const pitchImages = useRef(new Set<string>());
   const pitchOpener = useRef<HTMLButtonElement | null>(null);
-  const returnToPitch = useRef(false);
   const visualizerOpener = useRef<HTMLButtonElement | null>(null);
+  const dockHeading = useRef<HTMLHeadingElement | null>(null);
+  const dockResult = useRef<HTMLDivElement | null>(null);
 
-  function openPitch(next: ProspectorPitchTarget, opener: HTMLButtonElement) {
+  useEffect(() => {
+    const urls = pitchImages.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
+
+  async function addPitchImage(file: File) {
+    const url = URL.createObjectURL(file);
+    pitchImages.current.add(url);
+    return url;
+  }
+
+  function usePendingMockup(index: number) {
+    if (!pendingMockup || !pitchDetails.options[index]) return;
+    setPitchDetails(old => ({ ...old, options: old.options.map((option, i) => i === index ? { ...option, imageUrl: pendingMockup } : option) }));
+    setPendingMockup("");
+    setPitchEdited(true);
+  }
+
+  function openPitch(next: ProspectorPitchTarget, opener: HTMLButtonElement, render?: PitchRender) {
     if (!isPitchOwner) return false;
-    if (pitchTarget?.id !== next.id) {
-      if (pitchEdited && !window.confirm("Replace your current pitch draft? Its edits will be lost.")) return false;
+    const isNew = pitchTarget?.id !== next.id;
+    if (isNew && pitchEdited && !window.confirm("Replace your current pitch draft? Its edits will be lost.")) return false;
+    let imageUrl = "";
+    if (render) {
+      try {
+        imageUrl = URL.createObjectURL(floorMockupFile(render.image, "prospector-mockup"));
+      } catch {
+        toast({ title: "Couldn't attach the mockup", description: "The render is still open in the simulator.", variant: "destructive" });
+        return false;
+      }
+    }
+    const details = isNew ? initialPitchDetails() : pitchDetails;
+    if (isNew) {
+      for (const url of pitchImages.current) URL.revokeObjectURL(url);
+      pitchImages.current.clear();
       setPitchTarget(next);
+      setPitchDetails(details);
       setPitchEdited(false);
-      setPitchMockup(null);
+      setPendingMockup("");
+    }
+    if (imageUrl) {
+      pitchImages.current.add(imageUrl);
+      const options = [...details.options];
+      const targetOption = render?.optionIndex;
+      const index = targetOption !== undefined && options[targetOption] ? targetOption : options.findIndex(option => !option.imageUrl);
+      if (index >= 0) {
+        options[index] = { ...options[index], imageUrl };
+      } else if (options.length < MAX_PITCH_OPTIONS) {
+        options.push({ ...emptyPitchOption(), title: `Option ${options.length + 1}`, imageUrl });
+      }
+      const attached = index >= 0 || options.length > details.options.length;
+      setPitchDetails({ ...details, options });
+      setPendingMockup(attached ? "" : imageUrl);
+      setPitchEdited(true);
+      toast({ title: attached ? `Mockup added to option ${index >= 0 ? index + 1 : options.length}` : "Mockup ready to attach" });
     }
     pitchOpener.current = opener;
     setPitchOpen(true);
     return true;
   }
 
-  function openListingPitch(business: Business, opener: HTMLButtonElement) {
+  function openListingPitch(business: Business, opener: HTMLButtonElement, render?: PitchRender) {
     const name = business.displayName?.text || "";
     const typed = comparableName(pitchQuery);
     return openPitch({
@@ -124,10 +191,11 @@ export default function Autopilot() {
       initialName: typed && typed === comparableName(name) ? pitchQuery.trim().slice(0, 120) : "",
       listing: business,
       photoIndex: carouselIndex[business.id] || 0,
-    }, opener);
+    }, opener, render);
   }
 
   function backToResults() {
+    closeVisualizer();
     setPitchOpen(false);
     requestAnimationFrame(() => pitchOpener.current?.focus());
   }
@@ -197,7 +265,12 @@ export default function Autopilot() {
   const [selectedColor, setSelectedColor] = useState(COATING_STYLES[0].colors[0]);
   const [isVisualizing, setIsVisualizing] = useState(false);
   const [visualizedImage, setVisualizedImage] = useState<string | null>(null);
+  const [renderCarried, setRenderCarried] = useState(false);
   const [customNotes, setCustomNotes] = useState("");
+  const simulatorDocked = Boolean(isPitchOwner && pitchOpen && selectedBiz && selectedBiz.id === pitchTarget?.id);
+  useEffect(() => {
+    if (simulatorDocked && visualizedImage && !renderCarried) dockResult.current?.focus();
+  }, [simulatorDocked, visualizedImage, renderCarried]);
 
   const SCAN_MESSAGES = [
     "Spinning up radar array... 📡",
@@ -348,36 +421,41 @@ export default function Autopilot() {
     setSelectedStyle(COATING_STYLES[0]);
     setSelectedColor(COATING_STYLES[0].colors[0]);
     setVisualizedImage(null);
+    setRenderCarried(false);
     setCustomNotes("");
     setIsVisualizing(false);
   };
 
-  function openPitchVisualizer(photoName: string) {
+  function openPitchVisualizer(photoName: string, optionIndex?: number) {
     const listing = pitchTarget?.listing;
-    if (!isPitchOwner || !listing?.photos?.some(photo => photo.name === photoName)) return;
-    returnToPitch.current = true;
-    setPitchOpen(false);
-    openVisualizer(listing, photoName);
+    if (!isPitchOwner || isVisualizing || !listing?.photos?.some(photo => photo.name === photoName)) return;
+    setRenderOption(optionIndex);
+    if (!simulatorDocked || selectedPhotoName !== photoName) openVisualizer(listing, photoName);
+    requestAnimationFrame(() => dockHeading.current?.focus());
   }
 
   function closeVisualizer() {
     setSelectedBiz(null);
-    if (returnToPitch.current && isPitchOwner) setPitchOpen(true);
-    returnToPitch.current = false;
+    setRenderOption(undefined);
   }
 
   function continueWithMockup(opener: HTMLButtonElement) {
-    if (!isPitchOwner || !visualizedImage || !selectedBiz) return;
-    const backTarget = returnToPitch.current ? pitchOpener.current : visualizerOpener.current;
-    if (!openListingPitch(selectedBiz, backTarget ?? opener)) return;
-    setPitchMockup({ businessId: selectedBiz.id, image: visualizedImage });
-    closeVisualizer();
+    if (!isPitchOwner || !visualizedImage || !selectedBiz || renderCarried || isVisualizing) return;
+    const backTarget = simulatorDocked ? pitchOpener.current : visualizerOpener.current;
+    if (!openListingPitch(selectedBiz, backTarget ?? opener, { image: visualizedImage, optionIndex: renderOption })) return;
+    setRenderCarried(true);
+    setRenderOption(undefined);
+  }
+
+  function adjustRenderOptionAfterRemoval(index: number) {
+    setRenderOption(current => current === undefined || current === index ? undefined : current - Number(current > index));
   }
 
   const handleVisualize = async () => {
-    if (!selectedPhotoName) return;
+    if (!selectedPhotoName || isVisualizing) return;
     setIsVisualizing(true);
     setVisualizedImage(null);
+    setRenderCarried(false);
 
     try {
       // Step 1: Request proxy to get base64 string
@@ -508,13 +586,211 @@ export default function Autopilot() {
     setAddingToCRM(null);
   };
 
+  const simulatorContent = selectedBiz && selectedPhotoName ? (
+    <>
+      <button
+        type="button"
+        aria-label="Close Prospector visualizer"
+        onClick={closeVisualizer}
+        disabled={isVisualizing}
+        className="absolute right-2 top-2 rounded-md p-2 text-white/60 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-50"
+      >
+        <X size={20} />
+      </button>
+
+      {/* Header */}
+      <div className={simulatorDocked ? "mb-4 pr-9" : "mb-6 pr-8"}>
+        <h2 ref={simulatorDocked ? dockHeading : undefined} tabIndex={simulatorDocked ? -1 : undefined}
+          className={`mb-1 flex min-w-0 items-start gap-2 font-space font-bold text-white focus:outline-none ${simulatorDocked ? "text-base" : "text-2xl"}`}>
+          <Sparkles size={simulatorDocked ? 17 : 20} className="mt-0.5 shrink-0 text-blue-400" />
+          Epoxy Visualization Simulator
+        </h2>
+        <p className="text-xs text-white/70">
+          {!simulatorDocked && "Swapping out floors at: "}<strong className="text-white [overflow-wrap:anywhere]">{selectedBiz.displayName?.text}</strong>
+        </p>
+      </div>
+
+      {/* Main Visualizer Workspace */}
+      {simulatorDocked && <label className="mb-4 grid gap-2 text-xs font-semibold text-white/85">Pitch option
+        <select value={renderOption ?? ""} disabled={isVisualizing}
+          onChange={event => setRenderOption(event.target.value === "" ? undefined : Number(event.target.value))}
+          className="min-h-10 w-full min-w-0 rounded-md border border-white/20 bg-[#111716] px-2 text-sm text-white">
+          <option value="">Next empty option</option>
+          {pitchDetails.options.map((option, index) => (
+            <option key={index} value={index}>Option {index + 1}{option.title ? `: ${option.title}` : ""}</option>
+          ))}
+        </select>
+      </label>}
+      <div className={`grid min-w-0 grid-cols-1 ${simulatorDocked ? "gap-4" : "mb-6 gap-6 lg:grid-cols-2"}`}>
+        {/* Left Column: Input controls and original image */}
+        <div className="space-y-4">
+          <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-black">
+            <img
+              src={`/api/places-photo?name=${encodeURIComponent(selectedPhotoName)}&maxHeightPx=400`}
+              alt="Original"
+              className={`h-full w-full ${simulatorDocked ? "object-contain" : "object-cover"}`}
+            />
+            <div className="absolute top-2 left-2 px-2 py-0.5 bg-black/60 rounded text-[9px] font-bold text-white/70 tracking-widest uppercase">
+              {simulatorDocked ? "Before · Google Maps photo" : "Before (Original GMB Photo)"}
+            </div>
+          </div>
+
+          {/* Dropdown controls */}
+          <fieldset disabled={isVisualizing} className={`min-w-0 space-y-3 rounded-lg border border-white/10 bg-white/[0.02] ${simulatorDocked ? "p-3" : "p-4"}`}>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">Coating Style</label>
+              <div className="grid grid-cols-2 gap-2">
+                {COATING_STYLES.map((style) => (
+                  <button
+                    key={style.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedStyle(style);
+                      setSelectedColor(style.colors[0]);
+                    }}
+                    className={`px-3 py-2 rounded-lg text-xs font-bold border transition-all text-left ${
+                      selectedStyle.id === style.id
+                        ? 'bg-blue-500/20 text-blue-300 border-blue-500/50'
+                        : 'bg-black/30 text-white/50 border-white/5 hover:border-white/10 hover:text-white'
+                    }`}
+                  >
+                    <div className="break-words">{style.name}</div>
+                    {!simulatorDocked && <div className="text-[9px] font-medium opacity-50 truncate mt-0.5">{style.description}</div>}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">Pigment Color</label>
+              <div className="flex flex-wrap gap-2">
+                {selectedStyle.colors.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    onClick={() => setSelectedColor(color)}
+                    className={`px-2.5 py-1.5 rounded-md text-xs font-bold transition-all border ${
+                      selectedColor === color
+                        ? 'bg-blue-500/20 text-blue-300 border-blue-500/50'
+                        : 'bg-black/30 text-white/40 border-white/5 hover:border-white/10'
+                    }`}
+                  >
+                    {color}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">Custom Render Directives</label>
+              <textarea
+                value={customNotes}
+                maxLength={800}
+                onChange={(e) => setCustomNotes(e.target.value)}
+                placeholder="e.g. 'Highly reflective finish' or 'Clean up dirt on borders'"
+                rows={2}
+                className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-blue-500/40 resize-none"
+              />
+            </div>
+          </fieldset>
+
+          <button
+            onClick={handleVisualize}
+            disabled={isVisualizing}
+            className="w-full py-3.5 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {isVisualizing ? (
+              <>
+                <Loader2 className="animate-spin" size={16} />
+                Rendering mockup...
+              </>
+            ) : (
+              <>
+                <Sparkles size={16} />
+                Simulate Epoxy Floor
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Right Column: AI Result Preview */}
+        <div ref={simulatorDocked ? dockResult : undefined} tabIndex={simulatorDocked ? -1 : undefined}
+          className={`relative flex flex-col justify-between overflow-hidden rounded-lg border border-white/10 bg-black/40 focus:outline-none ${simulatorDocked ? "" : "min-h-[300px]"}`}>
+          {visualizedImage ? (
+            <>
+              <div className={`relative aspect-video flex-1 ${simulatorDocked ? "" : "lg:aspect-auto"}`}>
+                <img
+                  src={visualizedImage}
+                  alt="Rendered result"
+                  className={`h-full w-full ${simulatorDocked ? "absolute inset-0 object-contain" : "object-cover"}`}
+                />
+                <div className="absolute top-2 left-2 px-2 py-0.5 bg-emerald-500/80 rounded text-[9px] font-bold text-white tracking-widest uppercase flex items-center gap-1 shadow-md">
+                  <CheckCircle size={10} />
+                  After (AI Epoxy Render)
+                </div>
+              </div>
+
+              <div className="p-4 bg-[#0d0d0d] border-t border-white/10 space-y-3 shrink-0">
+                {!simulatorDocked && <div>
+                  <h4 className="text-white font-bold text-sm">{selectedStyle.name}</h4>
+                  <p className="text-white/50 text-xs">{selectedColor}</p>
+                </div>}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {simulatorDocked && renderCarried && <span role="status" className="flex items-center gap-2 text-xs font-semibold text-[#a6dbc6]">
+                    <CheckCircle size={15} /> Mockup transferred to pitch
+                  </span>}
+                  {isPitchOwner && !renderCarried && (
+                    <button type="button" onClick={event => continueWithMockup(event.currentTarget)}
+                      className="w-full rounded-md bg-[#abdcfa] px-3 py-2.5 text-xs font-bold text-[#10202b] hover:bg-[#caeaff]">
+                      {renderOption === undefined ? "Add mockup to Vision Pitch" : `Add mockup to option ${renderOption + 1}`}
+                    </button>
+                  )}
+                  {!simulatorDocked && <button
+                    onClick={handleDownload}
+                    className="flex-1 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <Download size={13} />
+                    Save Mockup
+                  </button>}
+                  {!simulatorDocked && <button
+                    onClick={handleBuildQuote}
+                    className="flex-1 py-2.5 bg-gradient-to-r from-emerald-500/20 to-teal-500/20 hover:from-emerald-500/30 hover:to-teal-500/30 border border-emerald-500/30 text-emerald-300 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 shadow-inner"
+                  >
+                    <FileText size={13} />
+                    {isPitchOwner ? "Create quote" : "Pitch Proposal"}
+                  </button>}
+                </div>
+              </div>
+            </>
+          ) : simulatorDocked ? (
+            <p role="status" className="px-3 py-4 text-xs font-medium text-white/65">{isVisualizing ? "Rendering mockup..." : "No mockup yet"}</p>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500/10 to-indigo-500/10 border border-blue-500/20 flex items-center justify-center mb-4">
+                <Bot size={28} className="text-blue-400/50" />
+              </div>
+              <h4 className="text-white font-bold text-sm mb-1">AI Pitch Simulator Ready</h4>
+              <p className="text-white/30 text-xs max-w-xs mt-1">
+                Choose a coating and click "Simulate Epoxy Floor". Our neural networks swap original raw concrete for a rich polished resin coat, keeping existing walls and props intact!
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  ) : null;
+
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto font-inter">
       {isPitchOwner && pitchTarget && <div hidden={!pitchOpen}>
         <Suspense fallback={<p role="status" className="p-4 text-white/70">Opening pitch...</p>}>
           <ProspectorPitch key={pitchTarget.id} target={pitchTarget} active={pitchOpen} onBack={backToResults}
-            onEdit={() => setPitchEdited(true)} onOpenVisualizer={openPitchVisualizer}
-            prospectorMockup={pitchMockup?.businessId === pitchTarget.id ? pitchMockup.image : undefined} />
+            onEdit={() => setPitchEdited(true)} details={pitchDetails} setDetails={setPitchDetails}
+            upload={addPitchImage} onOpenVisualizer={openPitchVisualizer}
+            pendingMockup={Boolean(pendingMockup)} onUsePendingMockup={usePendingMockup}
+            dockedSimulator={simulatorDocked ? simulatorContent : undefined} simulatorBusy={isVisualizing}
+            onRemoveOption={adjustRenderOptionAfterRemoval} />
         </Suspense>
       </div>}
       <div hidden={Boolean(isPitchOwner && pitchOpen)}>
@@ -982,7 +1258,7 @@ export default function Autopilot() {
       )}
 
       {/* Dynamic Overlay Visualization Modal */}
-      {selectedBiz && selectedPhotoName && (
+      {simulatorContent && !simulatorDocked && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           {/* Backdrop */}
           <div 
@@ -992,179 +1268,7 @@ export default function Autopilot() {
 
           {/* Dialog Panel */}
           <div role="dialog" aria-label="Epoxy Visualization Simulator" className="relative z-10 bg-[#0a0a0a] border border-white/10 rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 flex flex-col">
-            <button 
-              type="button"
-              aria-label="Close Prospector visualizer"
-              onClick={closeVisualizer}
-              disabled={isVisualizing}
-              className="absolute top-4 right-4 p-2 rounded-full hover:bg-white/5 text-white/50 hover:text-white transition-colors"
-            >
-              <X size={20} />
-            </button>
-
-            {/* Header */}
-            <div className="mb-6">
-              <h2 className="text-2xl font-bold font-space text-white flex items-center gap-2 mb-1">
-                <Sparkles size={20} className="text-blue-400" />
-                Epoxy Visualization Simulator
-              </h2>
-              <p className="text-white/50 text-xs">
-                Swapping out floors at: <strong className="text-white">{selectedBiz.displayName?.text}</strong>
-              </p>
-            </div>
-
-            {/* Main Visualizer Workspace */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-              {/* Left Column: Input controls and original image */}
-              <div className="space-y-4">
-                <div className="relative border border-white/10 rounded-xl overflow-hidden aspect-video bg-black flex items-center justify-center">
-                  <img 
-                    src={`/api/places-photo?name=${encodeURIComponent(selectedPhotoName)}&maxHeightPx=400`} 
-                    alt="Original" 
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute top-2 left-2 px-2 py-0.5 bg-black/60 rounded text-[9px] font-bold text-white/70 tracking-widest uppercase">
-                    Before (Original GMB Photo)
-                  </div>
-                </div>
-
-                {/* Dropdown controls */}
-                <div className="space-y-3 p-4 bg-white/[0.02] border border-white/5 rounded-xl">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">Coating Style</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {COATING_STYLES.map((style) => (
-                        <button
-                          key={style.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedStyle(style);
-                            setSelectedColor(style.colors[0]);
-                          }}
-                          className={`px-3 py-2 rounded-lg text-xs font-bold border transition-all text-left ${
-                            selectedStyle.id === style.id 
-                              ? 'bg-blue-500/20 text-blue-300 border-blue-500/50' 
-                              : 'bg-black/30 text-white/50 border-white/5 hover:border-white/10 hover:text-white'
-                          }`}
-                        >
-                          <div>{style.name}</div>
-                          <div className="text-[9px] font-medium opacity-50 truncate mt-0.5">{style.description}</div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">Pigment Color</label>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedStyle.colors.map((color) => (
-                        <button
-                          key={color}
-                          type="button"
-                          onClick={() => setSelectedColor(color)}
-                          className={`px-2.5 py-1.5 rounded-md text-xs font-bold transition-all border ${
-                            selectedColor === color 
-                              ? 'bg-blue-500/20 text-blue-300 border-blue-500/50' 
-                              : 'bg-black/30 text-white/40 border-white/5 hover:border-white/10'
-                          }`}
-                        >
-                          {color}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">Custom Render Directives</label>
-                    <textarea 
-                      value={customNotes}
-                      maxLength={800}
-                      onChange={(e) => setCustomNotes(e.target.value)}
-                      placeholder="e.g. 'Highly reflective finish' or 'Clean up dirt on borders'"
-                      rows={2}
-                      className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-blue-500/40 resize-none"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  onClick={handleVisualize}
-                  disabled={isVisualizing}
-                  className="w-full py-3.5 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  {isVisualizing ? (
-                    <>
-                      <Loader2 className="animate-spin" size={16} />
-                      Rendering high-gloss veining...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles size={16} />
-                      Simulate Epoxy Floor
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Right Column: AI Result Preview */}
-              <div className="relative border border-white/10 rounded-xl bg-black/40 flex flex-col justify-between overflow-hidden" style={{ minHeight: '300px' }}>
-                {visualizedImage ? (
-                  <>
-                    <div className="relative flex-1 aspect-video lg:aspect-auto">
-                      <img 
-                        src={visualizedImage} 
-                        alt="Rendered result" 
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute top-2 left-2 px-2 py-0.5 bg-emerald-500/80 rounded text-[9px] font-bold text-white tracking-widest uppercase flex items-center gap-1 shadow-md">
-                        <CheckCircle size={10} />
-                        After (AI Epoxy Render)
-                      </div>
-                    </div>
-
-                    <div className="p-4 bg-[#0d0d0d] border-t border-white/10 space-y-3 shrink-0">
-                      <div>
-                        <h4 className="text-white font-bold text-sm">{selectedStyle.name}</h4>
-                        <p className="text-white/50 text-xs">{selectedColor}</p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {isPitchOwner && (
-                          <button type="button" onClick={event => continueWithMockup(event.currentTarget)}
-                            className="w-full rounded-md bg-[#abdcfa] px-3 py-2.5 text-xs font-bold text-[#10202b] hover:bg-[#caeaff]">
-                            Continue to Vision Pitch
-                          </button>
-                        )}
-                        <button
-                          onClick={handleDownload}
-                          className="flex-1 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                        >
-                          <Download size={13} />
-                          Save Mockup
-                        </button>
-                        <button
-                          onClick={handleBuildQuote}
-                          className="flex-1 py-2.5 bg-gradient-to-r from-emerald-500/20 to-teal-500/20 hover:from-emerald-500/30 hover:to-teal-500/30 border border-emerald-500/30 text-emerald-300 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 shadow-inner"
-                        >
-                          <FileText size={13} />
-                          Pitch Proposal
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500/10 to-indigo-500/10 border border-blue-500/20 flex items-center justify-center mb-4">
-                      <Bot size={28} className="text-blue-400/50" />
-                    </div>
-                    <h4 className="text-white font-bold text-sm mb-1">AI Pitch Simulator Ready</h4>
-                    <p className="text-white/30 text-xs max-w-xs mt-1">
-                      Choose a coating and click "Simulate Epoxy Floor". Our neural networks swap original raw concrete for a rich polished resin coat, keeping existing walls and props intact!
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
+            {simulatorContent}
           </div>
         </div>
       )}
