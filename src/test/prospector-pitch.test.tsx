@@ -125,14 +125,15 @@ it("builds and previews two priced renders without leaving Prospector, then resu
   expect(within(deck).getByText("Our recommendation")).toBeVisible();
   expect(deck).toHaveTextContent("Coordinates with your counter.");
   fireEvent.click(within(deck).getByRole("button", { name: /Favorite concept 1/ }));
-  expect(decodeURIComponent(within(deck).getByRole("link", { name: "Request a walkthrough" }).getAttribute("href")!)).toContain("Concept 1: Medium Gray");
+  expect(within(deck).getByText("Concept 1: Medium Gray")).toBeVisible();
+  expect(deck.querySelector('a[href^="mailto:"]')).toBeNull();
   expect(deck).not.toHaveTextContent(/4,500|7,000|Planning estimates/);
   expect(within(deck).getByRole("img", { name: "Medium Gray floor concept" })).toHaveAttribute("src", expect.stringContaining("/pitch-2"));
   expect(within(deck).getByRole("img", { name: "Tan & Brown floor concept" })).toHaveAttribute("src", expect.stringContaining("/pitch-3"));
   fireEvent.click(within(pitch).getByLabelText("Show planning estimates in client deck"));
   expect(within(deck).getByText("$4,500")).toBeVisible();
   expect(deck.textContent!.indexOf("Planning estimates")).toBeGreaterThan(deck.textContent!.indexOf("Plan around your hours"));
-  expect(within(deck).getByRole("link", { name: "Request a walkthrough" })).toHaveAttribute("href", expect.stringMatching(/^mailto:.*chicos%20tacos/));
+  expect(within(deck).getByRole("link", { name: "Call Jake at (915) 800-0038" })).toHaveAttribute("href", "tel:+19158000038");
   fireEvent.click(within(pitch).getByRole("button", { name: "Back to results" }));
   expect(screen.getByText("11381 Montwood Dr")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Resume Vision Pitch" }));

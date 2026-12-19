@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUpRight, CalendarDays, Check, Heart, Layers3, Mail, Printer, ShieldCheck } from "lucide-react";
+import { ArrowDown, CalendarDays, Check, Heart, Layers3, Phone, Printer, ShieldCheck } from "lucide-react";
 import {
   formatPitchEstimate, hasPitchConcept, normalizeVisionPitch, pitchConceptTitle, PITCH_FINISHES, PITCH_TOPCOATS,
   type VisionPitchDetails,
@@ -29,9 +29,6 @@ export default function ClientPitchDeck({ business, details, localPreview = fals
   const estimates = pricing === "show" ? options.filter(option => option.budget) : [];
   const finishKeys = [...new Set(options.flatMap(option => option.finish ? [option.finish] : []))];
   const guides = finishKeys.length ? finishKeys : ["flake-epoxy", "metallic-epoxy"];
-  const walkthrough = `mailto:jakeflowers222@gmail.com?subject=${encodeURIComponent(`Flooring walkthrough for ${name}`)}&body=${encodeURIComponent(
-    `Hi Jake,\n\nI'd like to schedule a walkthrough for ${name}.${preference ? ` I'd like to explore ${preference}.` : ""}\n\nA good day and time would be: \n\nThanks!`
-  )}`;
 
   return <article className="bg-[#f7f8f5] font-inter text-[#172521] [overflow-wrap:anywhere] print:bg-white">
     <header className={`relative isolate flex flex-col justify-between overflow-hidden bg-[#172521] text-white print:min-h-0 print:bg-white print:text-black ${cover ? "min-h-[410px] md:min-h-[520px]" : "min-h-[290px]"}`}>
@@ -162,10 +159,9 @@ export default function ClientPitchDeck({ business, details, localPreview = fals
         <p className="max-w-2xl whitespace-pre-wrap text-sm leading-relaxed text-white/90 sm:text-base print:text-black">
           {nextStep || "When would be a good time to come by? We’ll compare samples in your space, talk through your priorities, and follow up with a written scope and quote."}
         </p>
-        <a href={walkthrough} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-md bg-[#daeee5] px-4 py-2 text-sm font-bold text-[#152a23] hover:bg-white print:hidden">
-          <Mail size={16} className="shrink-0" /> Request a walkthrough <ArrowUpRight size={15} className="shrink-0" />
+        <a href="tel:+19158000038" className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-md bg-[#daeee5] px-4 py-2 text-sm font-bold text-[#152a23] hover:bg-white print:bg-white print:px-0 print:text-black">
+          <Phone size={17} aria-hidden="true" className="shrink-0" /> Call Jake at (915) 800-0038
         </a>
-        <p className="border-t border-white/25 pt-4 text-xs font-semibold text-white/75 print:text-black">Jake Epoxy · jakeflowers222@gmail.com</p>
       </div>
     </footer>
   </article>;
