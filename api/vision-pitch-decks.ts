@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
-import { isPitchRecipient, isStoredPitchImage, normalizeVisionPitch, PITCH_ID, visionPitchEmail } from "../src/lib/visionPitch.js";
+import { clientPitchSnapshot, isPitchRecipient, isStoredPitchImage, normalizeVisionPitch, PITCH_ID, visionPitchEmail } from "../src/lib/visionPitch.js";
 import type { VercelRequest, VercelResponse } from "./_types.js";
 
 const OWNER_EMAIL = "jakeflowers222@gmail.com";
@@ -26,7 +26,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { data, error } = await db.from("vision_pitch_deliveries")
         .select("client_name,details").eq("id", body.id).not("sent_at", "is", null).maybeSingle();
       if (error) throw error;
-      return data ? res.status(200).json({ business: data.client_name, details: data.details })
+      return data ? res.status(200).json({ business: data.client_name,
+        details: data.details?.pricing === "hidden" ? clientPitchSnapshot(data.details) : data.details })
         : res.status(404).json({ error: "Pitch not found." });
     }
 
@@ -78,7 +79,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!deck) return res.status(404).json({ error: "Pitch not found." });
     if (body.action === "get") return res.status(200).json({ item: deck });
 
-    if (!isPitchRecipient(deck.recipient_email) || !deck.details?.options?.length || !isId(body.requestId)) {
+    const snapshot = deck.details && clientPitchSnapshot(deck.details);
+    if (!isPitchRecipient(deck.recipient_email) || !snapshot?.options.length || !isId(body.requestId)) {
       return res.status(400).json({ error: "Add a client email and at least one flooring option before sending." });
     }
     if (!process.env.RESEND_API_KEY) return res.status(503).json({ error: "Pitch email is not configured. Your draft is saved." });
@@ -86,7 +88,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (host.protocol !== "https:") return res.status(503).json({ error: "The pitch link configuration is invalid." });
     const link = new URL(`/pitch/${body.requestId}`, host.origin).href;
     const event = { id: body.requestId, deck_id: deck.id, owner_id: user.id, client_name: deck.client_name,
-      recipient_email: deck.recipient_email, details: deck.details };
+      recipient_email: deck.recipient_email, details: snapshot };
     const stored = await db.from("vision_pitch_deliveries").insert(event);
     if (stored.error && stored.error.code !== "23505") throw stored.error;
     const { data: delivery, error: deliveryError } = await db.from("vision_pitch_deliveries")

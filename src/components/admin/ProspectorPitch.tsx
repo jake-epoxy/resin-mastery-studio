@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { ArrowLeft, Eye, Library, MapPin, Pencil } from "lucide-react";
-import VisionPitchDeck from "../VisionPitchDeck";
+import ClientPitchDeck from "../ClientPitchDeck";
 import VisionPitchFields from "./VisionPitchFields";
 import PitchDelivery from "./PitchDelivery";
 import type { ProspectorBusiness } from "../../lib/placesSearch";
@@ -67,7 +67,7 @@ export default function ProspectorPitch({
         <Library size={16} /> Pitch Library
       </button>
       </div>
-      <header className="border-y border-white/10 bg-[#111716] px-4 py-5 sm:px-6">
+      <header className="border-y border-white/10 bg-[#111716] px-4 py-5 sm:px-6 print:hidden">
         <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase text-[#a6dbc6]">
@@ -97,6 +97,14 @@ export default function ProspectorPitch({
             ))}
           </span>
           <span aria-live="polite">{finished} of {details.options.length} mockups attached</span>
+          <label className="flex min-h-9 items-center gap-2 text-sm font-medium text-white sm:ml-auto">
+            <input type="checkbox" checked={details.pricing === "show"} disabled={deliveryBusy}
+              className="size-4 accent-[#a6dbc6]" onChange={event => {
+                const show = event.target.checked;
+                updateDetails(old => ({ ...old, pricing: show ? "show" : "hidden" }));
+              }} />
+            Show planning estimates in client deck
+          </label>
         </div>
       </header>
       <div hidden={showPreview}>
@@ -128,8 +136,7 @@ export default function ProspectorPitch({
         </fieldset>
       </div>
       {showPreview && <div className="mt-5 overflow-hidden rounded-lg border border-white/15">
-        <VisionPitchDeck brand="Jake Epoxy" clientName={business}
-          service="Commercial flooring concepts" details={details} localPreview />
+        <ClientPitchDeck business={business} details={details} localPreview />
       </div>}
       <PitchDelivery business={business} details={details} placeId={target.listing?.id || target.savedPlaceId}
         saved={saved} onSaved={onSaved} onEdit={onEdit}

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import handler from "../../api/vision-pitch-decks";
+import { clientPitchSnapshot, formatPitchEstimate, normalizeVisionPitch } from "../lib/visionPitch";
 import type { VercelRequest, VercelResponse } from "../../api/_types";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), from: vi.fn(), send: vi.fn() }));
@@ -81,7 +82,9 @@ it("sends an immutable snapshot and exposes only that client view, not the email
   const res = await request({ action: "send", id, requestId: share }, true);
   expect(res.status).toHaveBeenCalledWith(200);
   expect(ownerRead.eq).toHaveBeenCalledWith("owner_id", "owner");
-  expect(inserted.insert).toHaveBeenCalledWith(expect.objectContaining({ id: share, deck_id: id, details }));
+  expect(inserted.insert).toHaveBeenCalledWith(expect.objectContaining({ id: share, deck_id: id,
+    details: expect.objectContaining({ pricing: "hidden", options: [expect.objectContaining({ budget: "", finish: "flake-epoxy" })] }),
+  }));
   expect(delivery.eq).toHaveBeenCalledWith("deck_id", id);
   expect(marked.update).toHaveBeenCalledWith(expect.objectContaining({ email_id: "resend-accepted" }));
   expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({
@@ -93,8 +96,21 @@ it("sends an immutable snapshot and exposes only that client view, not the email
   expect(publicRes.json).toHaveBeenCalledWith({ business: draft.client_name, details });
   expect(snapshot.select).toHaveBeenCalledWith("client_name,details");
   expect(snapshot.not).toHaveBeenCalledWith("sent_at", "is", null);
+  query({ client_name: draft.client_name, details: { ...details, pricing: "hidden" } });
+  const hidden = await request({ action: "view", id: share });
+  expect(hidden.json.mock.calls[0][0].details.options[0].budget).toBe("");
   query(null);
   expect((await request({ action: "view", id })).status).toHaveBeenCalledWith(404);
+});
+
+it("keeps estimates private unless opted in and formats numeric amounts without changing ranges", () => {
+  const content = normalizeVisionPitch({ options: [{ title: "Copper", budget: "24000", scope: "", imageUrl: "" },
+    { title: "Expanded scope", budget: "", imageUrl: "", scope: "" }] });
+  expect(clientPitchSnapshot(content).options).toHaveLength(1);
+  expect(clientPitchSnapshot(content).options[0].budget).toBe("");
+  expect(clientPitchSnapshot({ ...content, pricing: "show" }).options[0].budget).toBe("24000");
+  expect(formatPitchEstimate(content.options[0].budget)).toBe("$24,000");
+  expect(formatPitchEstimate("$5,000 to $8,000")).toBe("$5,000 to $8,000");
 });
 
 it("does not mark a failed send as sent and uses one identifier for retries", async () => {

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ArrowUpRight, Mail, Save } from "lucide-react";
 import { pitchRequest, preparePitchDetails, type PitchSummary } from "../../lib/pitchLibrary";
-import { isPitchRecipient, type VisionPitchDetails } from "../../lib/visionPitch";
+import { hasPitchConcept, isPitchRecipient, type VisionPitchDetails } from "../../lib/visionPitch";
 
 export default function PitchDelivery({ business, details, placeId, saved, onSaved, onEdit, onBusyChange, disabled }: {
   business: string;
@@ -21,7 +21,7 @@ export default function PitchDelivery({ business, details, placeId, saved, onSav
   const lastAttempt = useRef<{ id: string; details: VisionPitchDetails; business: string; recipient: string }>();
   const validRecipient = isPitchRecipient(recipient.trim());
   const canSave = Boolean(business.trim()) && (!recipient.trim() || validRecipient);
-  const canSend = validRecipient && canSave && details.options.some(option => option.title.trim() || option.scope.trim() || option.imageUrl);
+  const canSend = validRecipient && canSave && details.options.some(hasPitchConcept);
 
   async function submit(action: "save" | "send") {
     if (disabled || busy || (action === "send" ? !canSend : !canSave)) return;

@@ -5,6 +5,9 @@ export interface PitchOption {
   imageUrl: string;
   finish?: string;
   topcoat?: string;
+  design?: string;
+  bestFor?: string;
+  featured?: boolean;
 }
 
 export interface VisionPitchDetails {
@@ -15,6 +18,7 @@ export interface VisionPitchDetails {
   options: PitchOption[];
   siteNotes: string;
   nextStep: string;
+  pricing?: "hidden" | "show";
 }
 
 export const MAX_PITCH_OPTIONS = 4;
@@ -69,25 +73,67 @@ export function pitchImageUrl(value: unknown, localPreview = false): string {
 
 export function normalizeVisionPitch(value?: Partial<VisionPitchDetails> | null, localPreview = false): VisionPitchDetails {
   const squareFeet = trimText(value?.squareFeet, 12);
+  let hasFeatured = false;
   return {
     area: trimText(value?.area, 120),
     squareFeet: /^[1-9]\d{0,8}$/.test(squareFeet) ? squareFeet : "",
     condition: trimText(value?.condition, 1500),
+    ...(value?.pricing === "show" || value?.pricing === "hidden" ? { pricing: value.pricing } : {}),
     existingImageUrl: pitchImageUrl(value?.existingImageUrl, localPreview),
     options: Array.isArray(value?.options) ? value.options.slice(0, MAX_PITCH_OPTIONS).flatMap((option, index) => {
       const title = trimText(option?.title, 90);
       const finish = typeof option?.finish === "string" && Object.prototype.hasOwnProperty.call(PITCH_FINISHES, option.finish) ? option.finish : "";
       const topcoat = typeof option?.topcoat === "string" && Object.prototype.hasOwnProperty.call(PITCH_TOPCOATS, option.topcoat) ? option.topcoat : "";
-      return title || option?.imageUrl || option?.scope || option?.budget || finish || topcoat ? [{
+      const design = trimText(option?.design, 100);
+      const bestFor = trimText(option?.bestFor, 320);
+      if (!title && !option?.imageUrl && !option?.scope && !option?.budget && !finish && !topcoat && !design && !bestFor) return [];
+      const featured = !hasFeatured && option?.featured === true;
+      hasFeatured ||= featured;
+      return [{
         title: title || `Option ${index + 1}`,
         scope: trimText(option.scope, 1300),
         budget: trimText(option.budget, 60),
         imageUrl: pitchImageUrl(option.imageUrl, localPreview),
         finish,
         topcoat,
-      }] : [];
+        design,
+        bestFor,
+        featured,
+      }];
     }) : [],
     siteNotes: trimText(value?.siteNotes, 1500),
     nextStep: trimText(value?.nextStep, 800),
   };
+}
+
+export function clientPitchSnapshot(details: VisionPitchDetails): VisionPitchDetails {
+  const pricing = details.pricing === "show" ? "show" : "hidden";
+  const snapshot = normalizeVisionPitch(details);
+  const options = snapshot.options.filter(hasPitchConcept);
+  return {
+    ...snapshot,
+    pricing,
+    options: pricing === "show" ? options : options.map(option => ({ ...option, budget: "" })),
+  };
+}
+
+const templateNames = /^(priority areas|expanded scope|option \d+)$/i;
+
+export function hasPitchConcept(option: PitchOption) {
+  return Boolean((option.title.trim() && !templateNames.test(option.title.trim())) ||
+    option.design?.trim() || option.imageUrl || option.scope.trim() || option.finish || option.bestFor?.trim());
+}
+
+export function pitchConceptTitle(option: PitchOption) {
+  if (option.title && !templateNames.test(option.title)) return option.title;
+  const finish = option.finish ? PITCH_FINISHES[option.finish]?.name : "";
+  return option.design || finish || option.title || "Flooring concept";
+}
+
+export function formatPitchEstimate(value: string) {
+  const text = value.trim();
+  if (!/^\$?\s*(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return text;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 2,
+  }).format(Number(text.replace(/[$,\s]/g, "")));
 }

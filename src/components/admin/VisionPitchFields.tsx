@@ -247,9 +247,27 @@ export default function VisionPitchFields({
                   </select>
                 </label>
               </div>
+              <label className={fieldStyle}>Design name or color
+                <input value={option.design || ""} onChange={e => optionPatch(index, { design: e.target.value })}
+                  maxLength={100} placeholder="Warm copper and bronze" className={inputStyle} />
+              </label>
+              <label className={fieldStyle}>Best fit for this space
+                <textarea value={option.bestFor || ""} onChange={e => optionPatch(index, { bestFor: e.target.value })}
+                  maxLength={320} rows={3} placeholder="Copper picks up the wood tones at your counter and carries that warmth into the dining area." className={inputStyle} />
+              </label>
               <label className={fieldStyle}>Included areas, system and finish
                 <textarea value={option.scope} onChange={e => optionPatch(index, { scope: e.target.value })}
                   maxLength={1300} rows={3} className={inputStyle} />
+              </label>
+              <label className="flex min-h-9 items-center gap-2 text-sm font-semibold text-[#a6dbc6]">
+                <input type="checkbox" className="size-4 accent-[#a6dbc6]" checked={Boolean(option.featured)}
+                  onChange={event => {
+                    const checked = event.target.checked;
+                    setDetails(old => ({ ...old, options: old.options.map((item, i) => ({
+                      ...item, featured: checked && index === i,
+                    })) }));
+                  }} />
+                Recommend this concept
               </label>
             </div>
           </article>
@@ -278,7 +296,7 @@ export default function VisionPitchFields({
         beforeUrl={details.existingImageUrl} attachedUrl={activeOption.imageUrl}
         sourceFile={sourceFile} photoPermission={Boolean(sourceFile && photoPermission)}
         onPermissionChange={setPhotoPermission} onSourceUpload={saveOriginal}
-        onAttach={async (file, finish) => optionPatch(mockup.index, { imageUrl: await saveImage(file), finish })}
+        onAttach={async (file, finish, design) => optionPatch(mockup.index, { imageUrl: await saveImage(file), finish, design })}
         onBusyChange={onBusyChange} onClose={() => setMockup(null)} opener={mockup.opener} />}
     </div>
   );

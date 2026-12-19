@@ -64,7 +64,8 @@ const COATING_STYLES = [
 ];
 
 type Business = ProspectorBusiness;
-type PitchRender = { image: string; optionIndex?: number; finish?: string };
+type PitchFinish = { finish: string; design: string };
+type PitchRender = PitchFinish & { image: string; optionIndex?: number };
 
 function initialPitchDetails(): VisionPitchDetails {
   return {
@@ -114,7 +115,7 @@ export default function Autopilot() {
   const [pitchDetails, setPitchDetails] = useState(initialPitchDetails);
   const [pitchOpen, setPitchOpen] = useState(false);
   const [pitchEdited, setPitchEdited] = useState(false);
-  const [pendingMockup, setPendingMockup] = useState<{ url: string; finish?: string } | null>(null);
+  const [pendingMockup, setPendingMockup] = useState<PitchFinish & { url: string } | null>(null);
   const [savedPitch, setSavedPitch] = useState<PitchSummary | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [renderOption, setRenderOption] = useState<number>();
@@ -142,7 +143,7 @@ export default function Autopilot() {
   function usePendingMockup(index: number) {
     if (!pendingMockup || !pitchDetails.options[index]) return;
     setPitchDetails(old => ({ ...old, options: old.options.map((option, i) => i === index
-      ? { ...option, imageUrl: pendingMockup.url, finish: pendingMockup.finish || option.finish } : option) }));
+      ? { ...option, imageUrl: pendingMockup.url, finish: pendingMockup.finish, design: pendingMockup.design } : option) }));
     setPendingMockup(null);
     setPitchEdited(true);
   }
@@ -170,19 +171,19 @@ export default function Autopilot() {
       setPendingMockup(null);
       setSavedPitch(null);
     }
-    if (imageUrl) {
+    if (imageUrl && render) {
       pitchImages.current.add(imageUrl);
       const options = [...details.options];
       const targetOption = render?.optionIndex;
       const index = targetOption !== undefined && options[targetOption] ? targetOption : options.findIndex(option => !option.imageUrl);
       if (index >= 0) {
-        options[index] = { ...options[index], imageUrl, finish: render?.finish || options[index].finish };
+        options[index] = { ...options[index], imageUrl, finish: render.finish, design: render.design };
       } else if (options.length < MAX_PITCH_OPTIONS) {
-        options.push({ ...emptyPitchOption(), title: `Option ${options.length + 1}`, imageUrl, finish: render?.finish });
+        options.push({ ...emptyPitchOption(), title: `Option ${options.length + 1}`, imageUrl, finish: render.finish, design: render.design });
       }
       const attached = index >= 0 || options.length > details.options.length;
       setPitchDetails({ ...details, options });
-      setPendingMockup(attached ? null : { url: imageUrl, finish: render?.finish });
+      setPendingMockup(attached ? null : { url: imageUrl, finish: render.finish, design: render.design });
       setPitchEdited(true);
       toast({ title: attached ? `Mockup added to option ${index >= 0 ? index + 1 : options.length}` : "Mockup ready to attach" });
     }
@@ -307,7 +308,7 @@ export default function Autopilot() {
   const [selectedColor, setSelectedColor] = useState(COATING_STYLES[0].colors[0]);
   const [isVisualizing, setIsVisualizing] = useState(false);
   const [visualizedImage, setVisualizedImage] = useState<string | null>(null);
-  const [visualizedFinish, setVisualizedFinish] = useState("");
+  const [visualizedFinish, setVisualizedFinish] = useState<PitchFinish>({ finish: "", design: "" });
   const [renderCarried, setRenderCarried] = useState(false);
   const [customNotes, setCustomNotes] = useState("");
   const simulatorDocked = Boolean(isPitchOwner && pitchOpen && selectedBiz && selectedBiz.id === pitchTarget?.listing?.id);
@@ -485,7 +486,7 @@ export default function Autopilot() {
   function continueWithMockup(opener: HTMLButtonElement) {
     if (!isPitchOwner || !visualizedImage || !selectedBiz || renderCarried || isVisualizing) return;
     const backTarget = simulatorDocked ? pitchOpener.current : visualizerOpener.current;
-    const render = { image: visualizedImage, optionIndex: renderOption, finish: visualizedFinish };
+    const render = { image: visualizedImage, optionIndex: renderOption, ...visualizedFinish };
     if (!(simulatorDocked && pitchTarget
       ? openPitch(pitchTarget, backTarget ?? opener, render)
       : openListingPitch(selectedBiz, backTarget ?? opener, render))) return;
@@ -516,7 +517,7 @@ export default function Autopilot() {
 
       if (isPitchOwner) {
         setVisualizedImage(await generateFloorVisualization(rawBase64, selectedStyle.id, selectedColor, customNotes.trim() || undefined));
-        setVisualizedFinish(selectedStyle.id);
+        setVisualizedFinish({ finish: selectedStyle.id, design: selectedColor });
         toast({ title: "Visualization Ready!" });
         return;
       }

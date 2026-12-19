@@ -115,16 +115,28 @@ it("builds and previews two priced renders without leaving Prospector, then resu
   fireEvent.click(within(second).getByRole("button", { name: "Use this mockup" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(within(pitch).getByText("2 of 2 mockups attached")).toBeVisible();
+  const picks = within(pitch).getAllByLabelText("Recommend this concept");
+  fireEvent.click(picks[0]);
+  fireEvent.click(picks[1]);
+  expect(picks[0]).not.toBeChecked();
+  fireEvent.change(within(pitch).getAllByLabelText("Best fit for this space")[1], { target: { value: "Coordinates with your counter." } });
   fireEvent.click(within(pitch).getByRole("button", { name: "Preview deck" }));
   const deck = within(pitch).getByRole("article");
-  expect(within(deck).getByText("Budget: $4,500")).toBeVisible();
-  expect(within(deck).getByText("Budget: $7,000")).toBeVisible();
-  expect(within(deck).getByRole("img", { name: "Priority areas floor concept" })).toHaveAttribute("src", expect.stringContaining("/pitch-2"));
-  expect(within(deck).getByRole("img", { name: "Expanded scope floor concept" })).toHaveAttribute("src", expect.stringContaining("/pitch-3"));
+  expect(within(deck).getByText("Our recommendation")).toBeVisible();
+  expect(deck).toHaveTextContent("Coordinates with your counter.");
+  fireEvent.click(within(deck).getByRole("button", { name: /Favorite concept 1/ }));
+  expect(decodeURIComponent(within(deck).getByRole("link", { name: "Request a walkthrough" }).getAttribute("href")!)).toContain("Concept 1: Medium Gray");
+  expect(deck).not.toHaveTextContent(/4,500|7,000|Planning estimates/);
+  expect(within(deck).getByRole("img", { name: "Medium Gray floor concept" })).toHaveAttribute("src", expect.stringContaining("/pitch-2"));
+  expect(within(deck).getByRole("img", { name: "Tan & Brown floor concept" })).toHaveAttribute("src", expect.stringContaining("/pitch-3"));
+  fireEvent.click(within(pitch).getByLabelText("Show planning estimates in client deck"));
+  expect(within(deck).getByText("$4,500")).toBeVisible();
+  expect(deck.textContent!.indexOf("Planning estimates")).toBeGreaterThan(deck.textContent!.indexOf("Plan around your hours"));
+  expect(within(deck).getByRole("link", { name: "Request a walkthrough" })).toHaveAttribute("href", expect.stringMatching(/^mailto:.*chicos%20tacos/));
   fireEvent.click(within(pitch).getByRole("button", { name: "Back to results" }));
   expect(screen.getByText("11381 Montwood Dr")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Resume Vision Pitch" }));
-  expect(within(pitch).getByText("Budget: $7,000")).toBeVisible();
+  expect(within(pitch).getByText("$7,000")).toBeVisible();
   const requests = test.fetch.mock.calls;
   expect(requests.map(([url]) => url)).toEqual(["/api/places-search", "/api/vision-pitch", "/api/vision-pitch"]);
   expect(requests.slice(1).map(([, request]) => JSON.parse(request.body))).toEqual([
@@ -174,6 +186,7 @@ it("adds finish benefits to the deck and saves, reopens, and resends from the li
   fireEvent.click(within(pitch).getByRole("button", { name: "Save draft" }));
   expect(await within(pitch).findByText("Saved to Pitch Library.")).toBeVisible();
   expect(sentRequests).toHaveLength(0);
+  expect(stored?.details.pricing).toBe("hidden");
   expect(stored?.details.options[0]).toMatchObject({ budget: "$4,500", finish: "flake-epoxy", topcoat: "polyaspartic" });
   fireEvent.click(within(pitch).getByRole("button", { name: "Send to client" }));
   expect(await within(pitch).findByText(/Pitch email accepted for/)).toBeVisible();
@@ -310,7 +323,8 @@ it("attaches the completed render and keeps the original simulator docked for an
   expect(budgets[1]).toHaveValue("$7,000");
   fireEvent.click(within(pitch).getByRole("button", { name: "Preview deck" }));
   const deck = within(pitch).getByRole("article");
-  expect(within(deck).getByRole("img", { name: "Expanded scope floor concept" })).toBeVisible();
+  expect(within(deck).getAllByRole("img", { name: /Pearl White.*floor concept/ })).toHaveLength(2);
+  expect(within(deck).getAllByText(/Custom veining gives/)).toHaveLength(1);
   expect(within(deck).queryByRole("img", { name: "Existing floor" })).not.toBeInTheDocument();
   expect(test.fetch.mock.calls.map(([url]) => url)).toEqual([
     "/api/places-search", `/api/places-photo?name=${encodeURIComponent(photos[0].name)}&base64=true`, "/api/vision-pitch",

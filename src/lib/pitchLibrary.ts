@@ -53,5 +53,5 @@ export async function preparePitchDetails(details: VisionPitchDetails): Promise<
   const existingImageUrl = await storedImage(value.existingImageUrl);
   const options = [];
   for (const option of value.options) options.push({ ...option, imageUrl: await storedImage(option.imageUrl) });
-  return { ...value, existingImageUrl, options };
+  return { ...value, pricing: value.pricing === "show" ? "show" : "hidden", existingImageUrl, options };
 }
