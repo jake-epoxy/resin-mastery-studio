@@ -209,7 +209,7 @@ it("adds finish benefits to the deck and saves, reopens, and resends from the li
   expect(new Set(sentRequests).size).toBe(2);
 }, 15000);
 
-it("leaves the attached mockup and price alone when a generated preview is canceled", async () => {
+it("keeps the old mockup and price after a rejected render and a canceled retry", async () => {
   renderProspector();
   await findBranches();
   fireEvent.click(screen.getAllByRole("button", { name: "Build Vision Pitch" })[0]);
@@ -227,6 +227,14 @@ it("leaves the attached mockup and price alone when a generated preview is cance
     target: { files: [new File(["approved original"], "floor.jpg", { type: "image/jpeg" })] },
   });
   fireEvent.click(await within(dialog).findByRole("checkbox", { name: /I have permission/ }));
+  test.fetch.mockResolvedValueOnce({
+    ok: false, status: 422, json: async () => ({ error: "This mockup looks incomplete. Nothing was attached." }),
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Generate mockup" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Nothing was attached");
+  expect(within(dialog).getByRole("button", { name: "Use this mockup" })).toBeDisabled();
+  expect(within(dialog).getByRole("img", { name: "Currently attached mockup" })).toHaveAttribute("src", expect.stringContaining("/pitch-1"));
+  expect(price).toHaveValue("$4,500");
   fireEvent.click(within(dialog).getByRole("button", { name: "Generate mockup" }));
   await within(dialog).findByRole("img", { name: "Generated floor mockup" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));

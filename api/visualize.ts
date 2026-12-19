@@ -8,6 +8,27 @@ const openai = new OpenAI({
 
 const OWNER_IMAGE_MODEL = "gpt-image-2.6-sunburst";
 
+async function completePitchRender(base64: string): Promise<boolean> {
+  const image = await Jimp.read(Buffer.from(base64, "base64")).catch(() => null);
+  if (!image || image.width !== 1024 || image.height !== 1024) return false;
+
+  // A failed render can still be a valid PNG. Look for a flat, nearly empty
+  // bottom band with a hard boundary, not just a dark finish or a shadow.
+  const { width, height, data } = image.bitmap;
+  function blankFraction(y: number) {
+    let blank = 0;
+    for (let i = y * width * 4; i < (y + 1) * width * 4; i += 4) {
+      if (data[i + 3] <= 5 || (data[i] <= 5 && data[i + 1] <= 5 && data[i + 2] <= 5)) blank++;
+    }
+    return blank / width;
+  }
+  let y = height - 1;
+  while (y >= 0 && blankFraction(y) >= 0.98) y--;
+  if (height - 1 - y < height * 0.1) return true;
+  if (y < 4) return false;
+  return blankFraction(y - 4) > 0.5;
+}
+
 export default function handler(req: VercelRequest, res: VercelResponse) {
   return visualize(req, res, "gpt-image-1");
 }
@@ -85,6 +106,12 @@ async function visualize(req: VercelRequest, res: VercelResponse, model: string,
       const resultRes = await fetch(url);
       const resultBuffer = await resultRes.arrayBuffer();
       resultBase64 = Buffer.from(resultBuffer).toString('base64');
+    }
+
+    if (model === OWNER_IMAGE_MODEL && (!resultBase64 || !(await completePitchRender(resultBase64)))) {
+      return res.status(422).json({
+        error: "This mockup looks incomplete. Nothing was attached. Try rendering again or choose another photo.",
+      });
     }
 
     res.status(200).json({ image: `data:image/png;base64,${resultBase64}` });
